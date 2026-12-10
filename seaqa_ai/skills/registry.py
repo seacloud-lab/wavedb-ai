@@ -230,18 +230,13 @@ class SkillRegistry:
         return cls.available_skills_prompt(seadb_service, context)
 
     @classmethod
-    def available_tool_names(cls, context=None):
-        context = context or {}
+    def available_tool_names(cls):
         tool_names = set(SEARCH_TOOL_NAMES)
         tool_names.add('get_records')
-        if not context.get('is_external_portal'):
-            tool_names.update({
-                'generate_markdown',
-                'create_knowledge_base_entry',
-                'create_ticket',
-            })
-        else:
-            tool_names.add('generate_markdown')
+        tool_names.update({
+            'generate_markdown',
+            'create_knowledge_base_entry',
+        })
         if config.ENABLE_TEST_TOOL:
             tool_names.add('test_tool')
         return tool_names

@@ -20,8 +20,7 @@ class PreludePhaseSpec(AgentPhaseSpec):
             'event_related_records': {
                 'type': 'array',
                 'description': (
-                    'Successfully loaded record identities selected by Prelude for this event. '
-                    'The triggering record is the first entry.'
+                    'The triggering record identity for this event.'
                 ),
                 'items': record_identity_schema(nested=True),
             },

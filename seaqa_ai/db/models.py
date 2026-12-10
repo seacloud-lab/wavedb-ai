@@ -4,7 +4,7 @@ from sqlalchemy import Column, BigInteger, Enum, String, DateTime, Text, Boolean
 from seaqa_ai.db import Base
 from seaqa_ai.utils import localize_time
 from seaqa_ai.utils.constants import merge_project_agent_settings_defaults
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -27,20 +27,11 @@ class Project(Base):
     settings = Column(Text, nullable=True)
     knowledge_base_indexed_at = Column(DateTime, nullable=True)
     knowledge_base_ai_indexed_at = Column(DateTime, nullable=True)
-    ticket_indexed_at = Column(DateTime, nullable=True)
-    ticket_ai_indexed_at = Column(DateTime, nullable=True)
-    last_ticket_active_time = Column(DateTime, nullable=True)
-    last_agent_scanned_at = Column(DateTime, nullable=True)
 
     @classmethod
     def get_all_active_projects(cls, session, page: int = 1, page_size: int = 50):
         try:
-            now = datetime.now(timezone.utc)
-            active_threshold = now - timedelta(days=60)
-            base_query = session.query(cls.uuid, cls.settings, cls.last_agent_scanned_at).filter(
-                cls.deleted == 0, 
-                cls.last_ticket_active_time > active_threshold
-            )
+            base_query = session.query(cls.uuid, cls.settings).filter(cls.deleted == 0)
             offset = (page - 1) * page_size
             projects_query = base_query.offset(offset).limit(page_size)
             projects = []
@@ -53,7 +44,6 @@ class Project(Base):
                 projects.append({
                     'uuid': str(project.uuid),
                     'settings': settings,
-                    'last_agent_scanned_at': project.last_agent_scanned_at,
                 })
             return projects
         except Exception as e:
@@ -104,20 +94,6 @@ class Project(Base):
         except Exception as e:
             logger.exception(f'Failed to query project metadata for uuid {uuid}: {e}')
             return {'name': None, 'workspace_id': None}
-
-    @classmethod
-    def update_last_agent_scanned_at(cls, session, uuid: str) -> bool:
-        try:
-            session.query(cls).filter(cls.uuid == uuid).update(
-                {cls.last_agent_scanned_at: datetime.now(timezone.utc)},
-                synchronize_session=False,
-            )
-            session.commit()
-            return True
-        except Exception as e:
-            logger.exception(f'Failed to update last_agent_scanned_at for uuid {uuid}: {e}')
-            session.rollback()
-            return False
 
 class Workspace(Base):
     __tablename__ = 'workspaces'
@@ -315,41 +291,3 @@ class ChatMessages(Base):
             'as_context': self.as_context
         }
         return res
-
-
-class PortalChatMessages(Base):
-    __tablename__ = 'portal_chat_messages'
-
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
-    session_uuid = Column(String(length=36), nullable=False)
-    message_id = Column(String(length=4), nullable=True)
-    role = Column(String(length=20), nullable=False)
-    content = Column(Text, nullable=True)
-    sources = Column(Text, nullable=True)
-    created_at = Column(DateTime, nullable=False)
-    updated_at = Column(DateTime, nullable=True)
-    as_context = Column(Boolean, nullable=False, default=True)
-
-    __table_args__ = (
-        Index('idx_portal_chat_msg_session_created', 'session_uuid', 'created_at'),
-    )
-
-    def to_dict(self):
-        try:
-            sources = json.loads(self.sources) if self.sources else []
-        except (TypeError, ValueError):
-            sources = []
-        if not isinstance(sources, list):
-            sources = []
-        return {
-            'id': self.id,
-            'session_uuid': self.session_uuid,
-            'message_id': self.message_id,
-            'role': self.role,
-            'content': self.content,
-            'attachments': [],
-            'sources': sources,
-            'created_at': localize_time(self.created_at).isoformat(),
-            'updated_at': localize_time(self.updated_at).isoformat() if self.updated_at else None,
-            'as_context': self.as_context
-        }

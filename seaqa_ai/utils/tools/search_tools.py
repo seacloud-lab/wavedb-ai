@@ -13,7 +13,7 @@ _SEARCH_TOOLS_RESULT_FORMAT = """
 [
     {
         "reference_label": "<reference_0>",
-        "type": "github_issue | discourse_forum | email | ticket | ...",
+        "type": "github_issue | discourse_forum | email | ...",
         "connection_id": "Connection ID, or null for extra sources",
         "record_id": 123,
         "title": "Title",
@@ -22,12 +22,11 @@ _SEARCH_TOOLS_RESULT_FORMAT = """
         "state": "open/closed (when available)",
         "state_reason": "state reason for GitHub issue (when available)",
         "resolved": true,
-        "linked_ticket": 123,
-        "linked_ticket_state": "open/closed"
+        "resolved": true
         // ... Other useful information, e.g., snippets ...
     }, {
         "reference_label": "<reference_1>",
-        "type": "github_issue | discourse_forum | email | ticket | ...",
+        "type": "github_issue | discourse_forum | email | ...",
         "connection_id": "Connection ID, or null for extra sources",
         "record_id": 456,
         "title": "Title",
@@ -46,7 +45,6 @@ class BasicSearchTool(BasicTool):
         'state_reason',
         'substate',
         'resolved',
-        'linked_ticket',
     )
 
     @staticmethod
@@ -82,11 +80,7 @@ class BasicSearchTool(BasicTool):
         if record_id is None:
             return ''
 
-        if source_type == ExtraSourceType.TICKET.value:
-            record_path = f'/tickets/{record_id}/'
-        elif source_type == ExtraSourceType.PORTAL_ISSUE.value:
-            record_path = f'/portal-issues/{record_id}/'
-        elif source_type == ExtraSourceType.KNOWLEDGE_BASE.value:
+        if source_type == ExtraSourceType.KNOWLEDGE_BASE.value:
             record_path = f'/knowledge-base/{record_id}/'
         elif ConnectionType.is_valid(source_type) and connection_id:
             record_path = f'/connections/{connection_id}/records/{record_id}/'
@@ -112,7 +106,7 @@ class BasicSearchTool(BasicTool):
 
         project_base_url = (
             self._build_project_base_url(context, app)
-            if context.get('skill_id') == 'issue-research' and not context.get('is_external_portal')
+            if context.get('skill_id') == 'issue-research'
             else ''
         )
         # References are task-wide, but each executor has its own model memory.
@@ -197,7 +191,7 @@ class IssuesSearch(BasicSearchTool):
         'description': (
             f'This is a search tool for relative issues. You can use a query (a short sentence) '
             f'to find relative issues and past solutions. Relevance decreases from beginning to end. '
-            f'Results may include structured status fields (e.g. state/resolved/linked_ticket_state) '
+            f'Results may include structured status fields (e.g. state or resolution) '
             f'and summaries, but NOT full content. Read useful candidates with get_records '
             f'before relying on detailed solutions or applicability. '
             f'when available. {_SEARCH_TOOLS_RESULT_FORMAT}. '

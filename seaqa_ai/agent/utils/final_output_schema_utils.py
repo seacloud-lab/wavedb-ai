@@ -49,7 +49,6 @@ class FinalOutputSchemaUtils:
                             'suggest_modify_type',
                             'suggest_assign_labels',
                             'suggest_reply',
-                            'suggest_create_ticket',
                             'no_op',
                         ],
                     },
@@ -72,7 +71,6 @@ class FinalOutputSchemaUtils:
                     'suggest_modify_type',
                     'suggest_assign_labels',
                     'suggest_reply',
-                    'suggest_create_ticket',
                     'no_op',
                 ],
             }
@@ -252,7 +250,6 @@ class FinalOutputSchemaUtils:
                 'analysis_report': 'The issue describes a reproducible failure.',
                 'recommended_actions': [
                     'suggest_modify_type',
-                    'suggest_create_ticket',
                 ],
                 'skip_handling': False,
                 'original_issue_type': '',
@@ -266,7 +263,6 @@ class FinalOutputSchemaUtils:
                 'analysis_report': 'The issue describes a reproducible failure.',
                 'recommended_actions': [
                     'suggest_modify_type',
-                    'suggest_create_ticket',
                 ],
                 'skip_handling': False,
                 'original_issue_type': '',
@@ -379,7 +375,6 @@ class FinalOutputSchemaUtils:
                 'suggest_modify_type',
                 'suggest_assign_labels',
                 'suggest_reply',
-                'suggest_create_ticket',
                 'no_op',
             ]
 

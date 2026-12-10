@@ -21,15 +21,6 @@ class BasicAgentSuggestionTool(BasicTool):
     persisted_tool_name = None
 
     @staticmethod
-    def _target_from_context(context):
-        context = context or {}
-        return {
-            'source_type': context.get('source_type', ''),
-            'source_id': context.get('source_id', ''),
-            'source_title': context.get('source_title', ''),
-        }
-
-    @staticmethod
     def _target_from_trigger_context(context):
         context = context or {}
         return {
@@ -171,48 +162,12 @@ class BasicAgentSuggestionTool(BasicTool):
             raise ValueError('The request record cache is not initialized')
         return loaded_records
 
-    @staticmethod
-    def _linked_source_ids(context):
-        linked_ticket = (context or {}).get('linked_ticket_record') or {}
-        linked_records = linked_ticket.get('linked_connection_records') or []
-        return {
-            linked_record
-            for linked_record in linked_records
-            if isinstance(linked_record, str) and linked_record.strip()
-        }
-
-    @classmethod
-    def _linked_external_targets(cls, targets, context):
-        linked_source_ids = cls._linked_source_ids(context)
-        loaded_records = cls._loaded_records(context)
-        trigger_source_id = str((context or {}).get('trigger_source_id', '') or '').strip()
-        normalized_targets = []
-        seen_source_ids = set()
-        for target in targets:
-            normalized_target = cls._normalize_target(target)
-            source_id = normalized_target['source_id']
-            if (
-                source_id not in linked_source_ids
-                or source_id == trigger_source_id
-                or source_id in seen_source_ids
-            ):
-                continue
-            record = loaded_records.find_by_source_id(
-                normalized_target['source_type'], source_id,
-            )
-            if not isinstance(record, dict):
-                continue
-            seen_source_ids.add(source_id)
-            normalized_target['source_title'] = str(record.get('title', '') or '').strip()
-            normalized_targets.append(normalized_target)
-        return normalized_targets
-
     def suggestion_result(
         self, *, suggestion_content='', context=None, targets=None, suggestion_reason='',
         tool_name=None, suggestion_payload=None,
     ):
         if targets is None:
-            targets = [self._target_from_context(context)]
+            targets = [self._target_from_trigger_context(context)]
         normalized_targets = [self._normalize_target(target) for target in targets]
         return {
             'status': self.action_status,

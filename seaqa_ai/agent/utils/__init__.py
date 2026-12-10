@@ -1,10 +1,8 @@
 import importlib
 import inspect
 import re
-from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -105,59 +103,3 @@ def _validate_skill(skill, event, phase):
         raise ValueError(f'Only prelude and analysis skills may use get_records: {event}/{phase}')
     if phase != 'regeneration' and {'modify_suggestion', 'remove_suggestion'} & set(tool_names):
         raise ValueError(f'Only regeneration skills may edit or remove suggestions: {event}/{phase}')
-
-def compact_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Compact related Ticket changes while retaining their first-seen order."""
-    from seaqa_ai.agent.events_manager.constants import EVENT_TYPE_TICKET_COMMENT_ADDED
-
-    grouped: dict[tuple[str | None, int | None], list[dict[str, Any]]] = {}
-    ordered_keys: list[tuple[str | None, int | None]] = []
-    for event in events:
-        if not isinstance(event, dict):
-            continue
-        key = _event_merge_key(event)
-        if key not in grouped:
-            grouped[key] = []
-            ordered_keys.append(key)
-        grouped[key].append(event)
-
-    compacted = []
-    for key in ordered_keys:
-        group = grouped[key]
-        event_type = next(
-            (
-                event.get('type')
-                for event in group
-                if event.get('type') == EVENT_TYPE_TICKET_COMMENT_ADDED
-            ),
-            group[-1].get('type'),
-        )
-        new_value: dict[str, Any] = {}
-        old_value: dict[str, Any] = {}
-        for event in group:
-            if isinstance(event.get('new_value'), dict):
-                new_value.update(event['new_value'])
-            if isinstance(event.get('old_value'), dict):
-                for field, value in event['old_value'].items():
-                    old_value.setdefault(field, value)
-        compacted_event: dict[str, Any] = {'type': event_type}
-        if old_value:
-            compacted_event['old_value'] = old_value
-        if new_value:
-            compacted_event['new_value'] = new_value
-        compacted.append(compacted_event)
-    return compacted
-
-
-def _event_merge_key(event: dict[str, Any]) -> tuple[str | None, int | None]:
-    from seaqa_ai.agent.events_manager.constants import (
-        EVENT_TYPE_TICKET_COMMENT_ADDED,
-        EVENT_TYPE_TICKET_COMMENT_UPDATED,
-    )
-
-    event_type = event.get('type')
-    if event_type in {EVENT_TYPE_TICKET_COMMENT_ADDED, EVENT_TYPE_TICKET_COMMENT_UPDATED}:
-        new_value = event.get('new_value')
-        comment_id = new_value.get('_pk') if isinstance(new_value, dict) else None
-        return 'ticket_comment', comment_id
-    return event_type, None

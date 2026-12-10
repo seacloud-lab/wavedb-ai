@@ -17,8 +17,6 @@ SCHEMA_TABLE_CONNECTION = {
 # Mapping from extra source types (no connection_id) to schema table keys
 EXTRA_SOURCE_TABLE_MAP = {
     ExtraSourceType.KNOWLEDGE_BASE.value: SchemaTables.KNOWLEDGE_BASE,
-    ExtraSourceType.TICKET.value: SchemaTables.TICKETS,
-    ExtraSourceType.PORTAL_ISSUE.value: SchemaTables.PORTAL_ISSUES,
 }
 
 
@@ -26,7 +24,7 @@ def get_connection_table_name(connection_type, connection_id=None):
     """Resolve the primary table name for a given connection_type and optional connection_id.
 
     Supports both ConnectionType values (site, seafile, github_issue, etc.) and
-    ExtraSourceType values (knowledge_base, ticket).
+    ExtraSourceType values (knowledge_base).
     """
     # Check ExtraSourceType first (no connection_id needed)
     extra_table = EXTRA_SOURCE_TABLE_MAP.get(connection_type)

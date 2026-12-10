@@ -4,9 +4,7 @@ from seaqa_ai.utils.constants import ExtraSourceType
 from seaqa_ai.utils.record.identity import record_key
 
 
-_RECORD_SOURCE_METADATA_FIELDS = (
-    'title', 'url', 'modified_time', 'state', 'resolved', 'linked_ticket',
-)
+_RECORD_SOURCE_METADATA_FIELDS = ('title', 'url', 'modified_time', 'state', 'resolved')
 
 
 class ReferencePool:
@@ -37,9 +35,9 @@ class ReferencePool:
         >>> pool[0]['images']
         ['https://.../err.png']
         >>>
-        >>> # 3. get_records directly reads linked Ticket #100 (without prior search) -> assigned '<reference_1>'
-        >>> ticket_id = {'source_type': 'ticket', 'connection_id': None, 'record_id': 100}
-        >>> pool.register_record(ticket_id, {'title': 'Internal Ticket 100', 'state': 'open'})
+        >>> # 3. A directly read knowledge-base record receives the next stable label.
+        >>> kb_id = {'source_type': 'knowledge_base', 'connection_id': None, 'record_id': 100}
+        >>> pool.register_record(kb_id, {'title': 'Sync guide'})
         '<reference_1>'
     """
 

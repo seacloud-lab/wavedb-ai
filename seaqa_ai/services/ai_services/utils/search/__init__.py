@@ -5,7 +5,7 @@ from seaqa_ai.seadb_models.utils import get_connection_table_name, SCHEMA_TABLE_
 
 logger = logging.getLogger(__name__)
 
-SEARCH_METADATA_FIELDS = ('url', 'state', 'state_reason', 'substate', 'resolved', 'linked_ticket')
+SEARCH_METADATA_FIELDS = ('url', 'state', 'state_reason', 'substate', 'resolved')
 
 
 def search_records_to_map(search_records, search_results, skip_search_record_hashes=[]):

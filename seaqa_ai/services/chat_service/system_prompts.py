@@ -47,13 +47,13 @@ When tools are not needed:
 When content-generation tools were used:
 - You may add one short user-facing sentence before the generated content.
 - Then output the returned tag block exactly as the tool returned it.
-- Do not rewrite, wrap, or handcraft tool output tags such as <seaqa-markdown>, <seaqa-kb-entry>, or <seaqa-ticket>."""
+- Do not rewrite, wrap, or handcraft tool output tags such as <seaqa-markdown> or <seaqa-kb-entry>."""
 
 CHAT_SEARCH_POLICY = f"""Search policy:
 - Use search tools only when the answer needs external reference material.
 - Use `tasks_search` when the user explicitly asks to find related tasks, corresponding tasks, task records, or matching tasks for a described problem, including feature development handling tasks and requirement design tasks.
 - Decide whether to use `tasks_search` only from the user's instruction type; do not include it in the automatic priority or fallback order below.
-- Start with `documents_search` unless the user explicitly asks for issue history, past cases, or ticket-like records.
+- Start with `documents_search` unless the user explicitly asks for issue history or past cases.
 {SEARCH_OBSERVATION_CONTRACT}
 - If documentation provides sufficient evidence, stop searching.
 - Use `issues_search` only after documentation is insufficient, or when the user explicitly asks for issue-style evidence.
@@ -84,7 +84,6 @@ CHAT_CONTENT_GENERATION_RULES = """Content-generation rules:
 - Do not use content-generation tools for ordinary discussion, explanation, brainstorming, or recommendation requests.
 - `generate_markdown` is for producing a Markdown document artifact.
 - `create_knowledge_base_entry` is for creating a knowledge-base record from the current discussion.
-- `create_ticket` is for creating an internal ticket record from the current discussion.
 - After a content-generation tool returns its result, preserve that returned tag block exactly.
 - If content-generation tools are not available, answer in normal text and do not pretend that content was created."""
 
@@ -117,14 +116,11 @@ Step 1 tool call:
 Step 1 result includes a highly relevant github_issue (connection_id 7, record_id 31, reference_label <reference_0>) and a weaker email case (connection_id 8, record_id 44, reference_label <reference_1>).
 Step 2 tool call, MOST useful record first even though the sources differ:
 {"name":"get_records","arguments":{"targets":[{"source_type":"github_issue","connection_id":7,"record_id":31},{"source_type":"email","connection_id":8,"record_id":44}]}}
-Step 2 result confirms a similar symptom, but does not establish the fix for the user's version. The github_issue contains related_records: [{"source_type":"ticket","connection_id":null,"record_id":456}].
-Step 3 tool call, because the linked Ticket may identify the fix:
-{"name":"get_records","arguments":{"targets":[{"source_type":"ticket","connection_id":null,"record_id":456}]}}
-Step 3 result: Ticket <reference_2> has no final fix, but explicitly lists related_records: [{"source_type":"github_issue","connection_id":7,"record_id":90}]. Its notes identify that related issue as tracking the version-specific fix.
-Step 4 tool call, because the version-specific fix is still unknown:
+Step 2 result confirms a similar symptom, but does not establish the fix for the user's version.
+Step 3 tool call, because the version-specific fix is still unknown:
 {"name":"get_records","arguments":{"targets":[{"source_type":"github_issue","connection_id":7,"record_id":90}]}}
-Step 4 result <reference_3> confirms the actual fix and affected version. Stop; do not read further links.
-Final answer: A similar LDAP login issue was reported previously<reference_0>. The linked follow-up records confirm the fix for the affected version<reference_3>.
+Step 3 result <reference_2> confirms the actual fix and affected version. Stop; do not read further records.
+Final answer: A similar LDAP login issue was reported previously<reference_0>. The follow-up issue confirms the fix for the affected version<reference_2>.
 
 Example 3
 User: Show me the related UI screenshots.
@@ -213,23 +209,6 @@ Final answer:
 I created the knowledge base entry.
 <seaqa-kb-entry id="1234" title="How to install Seafile with Docker" />
 
-Example 3
-User: Create a ticket for this bug report.
-Tool call:
-{
-  "name": "create_ticket",
-  "arguments": {
-    "title": "Multi-page webform required fields validation",
-    "content": "## Problem\\nUsers can proceed without required fields.",
-    "type": "Bug",
-    "priority": 3,
-    "state": "open"
-  }
-}
-Tool result:
-<seaqa-ticket id="4567" title="Multi-page webform required fields validation" />
-Final answer:
-I created the ticket.
-<seaqa-ticket id="4567" title="Multi-page webform required fields validation" />"""
+"""
 
 MAX_STEPS_DISABLE_TOOL_CALLS_PROMPT = f'WARNING: You have reached step {MAX_STEPS}. Tool access has been physically disabled for this request. Please provide your final response based on existing information. DO NOT RESPONSE ANY TOOL CALLS IN THIS STEP!!! (Even if the tools list is not empty and tool_choice is not none)'

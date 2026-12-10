@@ -322,7 +322,7 @@ def get_answer_and_sources(reference_pool, content):
     return content, sources
 
 def normalize_usernames(usernames_raw):
-    """Normalize ticket assignees to a list of user IDs/emails."""
+    """Normalize a user/email field to a list of strings."""
     if not usernames_raw:
         return []
     if isinstance(usernames_raw, list):

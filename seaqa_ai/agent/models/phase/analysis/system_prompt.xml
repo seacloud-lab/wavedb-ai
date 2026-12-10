@@ -54,7 +54,7 @@ After any tool error:
 - **Output only the additional fields declared by the injected skill.** Follow their descriptions exactly; do not invent, normalize, or infer values that the skill does not authorize.
 - Recommend an action requiring additional fields only when the injected skill allows it, all required fields are present and meaningful, and Analysis has a substantive, evidence-based reason.
 - Any content classification required to choose search or handling actions belongs in analysis_report and recommended_actions unless the injected skill declares a structured additional output field for it.
-- Unless the injected skill defines other rules, `recommended_actions` may include actions such as `suggest_modify_type`, `suggest_assign_labels`, `suggest_reply`, `suggest_create_ticket`, `suggest_move_to_spam`, and `no_op`. Use `["no_op"]` when no handling suggestion is needed.
+- Unless the injected skill defines other rules, `recommended_actions` may include actions such as `suggest_modify_type`, `suggest_assign_labels`, `suggest_reply`, `suggest_move_to_spam`, and `no_op`. Use `["no_op"]` when no handling suggestion is needed.
 - The injected skill may add or replace classification values, recommended action names, and their decision rules. Follow its definitions when they conflict with these defaults.
 - Set `skip_handling` to `true` only when the injected skill explicitly says handling is unnecessary, or its completed recommendation has no handling action, such as a sole `no_op` recommendation.
 - When the skill requires handling or the result is uncertain, set `skip_handling` to `false` so the subsequent Handling phase can make a safe decision using the Analysis output.
