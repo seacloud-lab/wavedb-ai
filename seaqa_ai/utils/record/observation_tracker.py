@@ -17,36 +17,36 @@ class RecordObservationTracker:
 
     Example:
         >>> tracker = RecordObservationTracker()
-        >>> kb_record = {'source_type': 'knowledge_base', 'connection_id': None, 'record_id': 100}
+        >>> issue = {'source_type': 'github_issue', 'connection_id': 7, 'record_id': 100}
         >>>
-        >>> # 1. Prelude pre-injects a KB record without registering a citation.
-        >>> tracker.mark_reported(kb_record, scope='scope_prelude', reference_label=None)
+        >>> # 1. Prelude pre-injects a record without registering a citation.
+        >>> tracker.mark_reported(issue, scope='scope_prelude', reference_label=None)
         >>> tracker.reported_count
         1
-        >>> tracker.in_scope(kb_record, 'scope_prelude')
+        >>> tracker.in_scope(issue, 'scope_prelude')
         True
         >>>
         >>> # 2. Analysis starts with a new LLM memory ('scope_analysis'):
         >>> #    - Not in current scope yet -> provide full record content to this phase.
         >>> #    - Already reported in this run -> free re-read, does not deduct another slot.
-        >>> tracker.in_scope(kb_record, 'scope_analysis')
+        >>> tracker.in_scope(issue, 'scope_analysis')
         False
-        >>> tracker.was_reported(kb_record)
+        >>> tracker.was_reported(issue)
         True
         >>>
-        >>> # 3. Model actively reads the KB record in Analysis with citation '<reference_2>'.
-        >>> tracker.mark_reported(kb_record, scope='scope_analysis', reference_label='<reference_2>')
+        >>> # 3. Model actively reads the record in Analysis with citation '<reference_2>'.
+        >>> tracker.mark_reported(issue, scope='scope_analysis', reference_label='<reference_2>')
         '<reference_2>'
         >>> tracker.reported_count  # Still 1 distinct record across the whole run!
         1
-        >>> tracker.reference_label(kb_record, 'scope_prelude')   # Prelude remains None
-        >>> tracker.reference_label(kb_record, 'scope_analysis')  # Analysis gets '<reference_2>'
+        >>> tracker.reference_label(issue, 'scope_prelude')   # Prelude remains None
+        >>> tracker.reference_label(issue, 'scope_analysis')  # Analysis gets '<reference_2>'
         '<reference_2>'
     """
 
     def __init__(self):
         # Maps record_key -> {observation_scope: reference_label | None}
-        # e.g. {'knowledge_base-knowledge_base-100': {'scope_prelude': None, 'scope_analysis': '<reference_2>'}}
+        # e.g. {'github_issue-7-100': {'scope_prelude': None, 'scope_analysis': '<reference_2>'}}
         self._scopes_by_record: dict[str, dict[str, str | None]] = {}
 
     def in_scope(self, identity: dict, scope: str) -> bool:

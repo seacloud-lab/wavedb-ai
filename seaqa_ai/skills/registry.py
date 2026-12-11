@@ -235,7 +235,6 @@ class SkillRegistry:
         tool_names.add('get_records')
         tool_names.update({
             'generate_markdown',
-            'create_knowledge_base_entry',
         })
         if config.ENABLE_TEST_TOOL:
             tool_names.add('test_tool')

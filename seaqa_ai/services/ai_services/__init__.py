@@ -9,7 +9,7 @@ from seaqa_ai.services.ai_services.prompts import AI_UTILS_PROMPTS_MAP, UserCont
 from seaqa_ai.services.ai_services.schemas import SCHEMAS_MAP
 from seaqa_ai.utils import convert_to_json_code_block, uuid_str_to_32_chars
 from seaqa_ai.utils import gen_completion_format
-from seaqa_ai.utils.constants import ExtraSourceType, MODEL_REASONING_TIER, LANGUAGE, LLMCallPurpose
+from seaqa_ai.utils.constants import MODEL_REASONING_TIER, LANGUAGE, LLMCallPurpose
 from seaqa_ai.utils.llm_api import BasicLLMAPI, get_completion_client_by_model_tier
 from seaqa_ai.utils.seaqa_db import SeaqaDB
 from seaqa_ai.services.ai_services.utils.search import search_records_to_map, get_title_and_ai_summary_of_search_results, get_search_result_metadata
@@ -200,10 +200,7 @@ Summary: {query_record.get('ai_summary', 'N/A')}"""
                     record_id = int(record_id)
                 except:
                     pass
-                if ExtraSourceType.is_valid(candidate.get('type')):
-                    connection_id = candidate.get('type')
-                else:
-                    connection_id = candidate.get('connection_id', 'unknown')
+                connection_id = candidate.get('connection_id', 'unknown')
                 try:
                     connection_id = int(connection_id)
                 except:
@@ -362,7 +359,7 @@ Summary: {query_record.get('ai_summary', 'N/A')}"""
 
         return search_result_after_ranked, rerank_token_usage
     
-    def search(self, query, connections, extra_sources, context, limit=100, call_back=None, tool_name=None):
+    def search(self, query, connections, context, limit=100, call_back=None, tool_name=None):
         if limit <= 0:
             return [], ''
 
@@ -376,16 +373,12 @@ Summary: {query_record.get('ai_summary', 'N/A')}"""
 
         connection_ids = ','.join([str(connection_id) for connection_id in connection_ids])
 
-        connection_id_type_map.update({
-            ExtraSourceType.KNOWLEDGE_BASE.value: ExtraSourceType.KNOWLEDGE_BASE.value,
-        })
-
         skip_search_record_hashes = context.get('skip_search_record_hashes', [])
 
         # keywords search data
         time_begin = time.time()
         project_uuid = context['project_uuid']
-        records = self.app.seaqa_indexer_api.keyword_search(query, project_uuid, connection_ids, extra_sources)
+        records = self.app.seaqa_indexer_api.keyword_search(query, project_uuid, connection_ids)
         search_results = search_records_to_map(records, {}, skip_search_record_hashes)
         time_end = time.time()
         if isinstance(call_back, ChatCallBacker):
@@ -397,7 +390,7 @@ Summary: {query_record.get('ai_summary', 'N/A')}"""
             query, context,
             purpose=LLMCallPurpose.SEARCH_QUERY_EMBEDDING, log_fields={'tool': tool_name},
         )
-        records = self.app.seaqa_indexer_api.vector_search(query_vector, project_uuid, connection_ids, extra_sources)
+        records = self.app.seaqa_indexer_api.vector_search(query_vector, project_uuid, connection_ids)
         search_results = search_records_to_map(records, search_results, skip_search_record_hashes)
         time_end = time.time()
         if isinstance(call_back, ChatCallBacker):

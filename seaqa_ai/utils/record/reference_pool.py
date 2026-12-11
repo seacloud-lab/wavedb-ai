@@ -1,6 +1,5 @@
 """Indexed pool of citable record sources shared by Search and GetRecords."""
 
-from seaqa_ai.utils.constants import ExtraSourceType
 from seaqa_ai.utils.record.identity import record_key
 
 
@@ -35,10 +34,6 @@ class ReferencePool:
         >>> pool[0]['images']
         ['https://.../err.png']
         >>>
-        >>> # 3. A directly read knowledge-base record receives the next stable label.
-        >>> kb_id = {'source_type': 'knowledge_base', 'connection_id': None, 'record_id': 100}
-        >>> pool.register_record(kb_id, {'title': 'Sync guide'})
-        '<reference_1>'
     """
 
     def __init__(self):
@@ -123,10 +118,7 @@ class ReferencePool:
         source.update({
             'type': source_type,
             '_id': record_id,
-            'connection_id': (
-                source_type if ExtraSourceType.is_valid(source_type)
-                else connection_id
-            ),
+            'connection_id': connection_id,
         })
         if image_urls:
             source['images'] = image_urls

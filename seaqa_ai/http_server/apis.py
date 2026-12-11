@@ -96,7 +96,6 @@ def get_ai_reply():
     stream = data.get('stream', False)
     project_prompt = data.get('project_prompt', '')
     connection_ids = data.get('connection_ids')
-    extra_sources = data.get('extra_sources')
     disabled_builtin_skills = data.get('disabled_builtin_skills') or []
     scenario = data.get('scenario', AIScenario.CHAT.value)
     context = {
@@ -105,7 +104,6 @@ def get_ai_reply():
         'org_id': org_id,
         'project_prompt': project_prompt,
         'connection_ids': connection_ids,
-        'extra_sources': extra_sources,
         'disabled_builtin_skills': disabled_builtin_skills if isinstance(disabled_builtin_skills, list) else [],
         'skip_search_record_hashes': [
             gen_record_hash(attachment.get('type'), attachment.get('connection_id'), attachment.get('record_id'))
@@ -114,11 +112,6 @@ def get_ai_reply():
         ],
         'scenario': scenario,
     }
-    username = data.get('username')
-    if not username:
-        return {'error_msg': 'username invalid.'}, 400
-    context['username'] = username
-
     if not message:
         return {'error_msg': 'question invalid.'}, 400
     if not project_uuid:

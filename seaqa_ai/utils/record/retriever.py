@@ -2,7 +2,7 @@ from seaqa_ai.config import SEARCH_TOOL_CONTENT_MAX_SIZE, SEARCH_TOOL_ISSUES_MAX
 from seaqa_ai.seadb_models import SchemaTables
 from seaqa_ai.seadb_models.utils import get_connection_table_name
 from seaqa_ai.utils import html_to_text
-from seaqa_ai.utils.constants import ConnectionType, ExtraSourceType
+from seaqa_ai.utils.constants import ConnectionType
 from seaqa_ai.utils.seadb import (
     ContentBudget, ContentPriority, fit_thread_content_to_budget,
     github_issue_comments_query, discourse_replies_query, email_messages_query,
@@ -22,10 +22,6 @@ class RecordRetriever:
     """Batch-load records and their bounded content."""
 
     _SELECT_FIELDS = {
-        ExtraSourceType.KNOWLEDGE_BASE.value: (
-            '_pk', 'title', 'tags', 'creator', 'created_time', 'last_modifier',
-            'modified_time',
-        ),
         ConnectionType.SITE.value: ('_pk', 'url', 'title', 'modified_time'),
         ConnectionType.SEAFILE.value: ('_pk', 'file_id', 'path', 'title', 'modified_time'),
         ConnectionType.GITHUB_ISSUE.value: (
@@ -59,10 +55,6 @@ class RecordRetriever:
         ),
     }
     _SUPPORTED_SOURCE_TYPES = frozenset(_SELECT_FIELDS)
-    _CONNECTION_REQUIRED_SOURCE_TYPES = frozenset(
-        source_type for source_type in _SUPPORTED_SOURCE_TYPES
-        if not ExtraSourceType.is_valid(source_type)
-    )
 
     def __init__(self, app, project_uuid, context=None):
         self.app = app
@@ -121,15 +113,9 @@ class RecordRetriever:
                 f'Available source types: {available_source_types}'
             )
         record_id = self._parse_id(target.get('record_id'), 'record_id')
-        if source_type in self._CONNECTION_REQUIRED_SOURCE_TYPES:
-            connection_id = self._parse_id(target.get('connection_id'), 'connection_id')
-            self._validate_connection(source_type, connection_id)
-        else:
-            connection_id = target.get('connection_id')
+        connection_id = self._parse_id(target.get('connection_id'), 'connection_id')
+        self._validate_connection(source_type, connection_id)
         validate_record_identity(source_type, connection_id, record_id)
-        allowed_sources = self.context.get('extra_sources')
-        if ExtraSourceType.is_valid(source_type) and allowed_sources is not None and source_type not in allowed_sources:
-            raise ValueError(f'Source {source_type!r} is not allowed in this context')
         return {
             'source_type': source_type,
             'connection_id': connection_id,
@@ -153,9 +139,6 @@ class RecordRetriever:
     def _load_content(self, source_type, connection_id, records_by_id):
         method = getattr(self, f'_load_{source_type}_content')
         method(connection_id, records_by_id)
-
-    def _load_knowledge_base_content(self, _, records_by_id):
-        self._load_plain_content(SchemaTables.KNOWLEDGE_BASE.table_name(), records_by_id)
 
     def _load_seafile_content(self, connection_id, records_by_id):
         self._load_plain_content(SchemaTables.SEAFILE.table_name(connection_id), records_by_id)

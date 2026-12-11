@@ -10,7 +10,6 @@ class SchemaTables:
     SEAFILE = SCHEMA.SeafileTable
     EMAIL = SCHEMA.EmailTable
     THREAD = SCHEMA.ThreadTable
-    KNOWLEDGE_BASE = SCHEMA.KnowledgeBaseTable
     TAG = SCHEMA.TagTable
     SKILLS = SCHEMA.SkillsTable
     AGENT_RUNS = SCHEMA.AgentRunsTable

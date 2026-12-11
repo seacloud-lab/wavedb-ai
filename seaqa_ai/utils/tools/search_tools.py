@@ -2,7 +2,7 @@ import logging
 from urllib.parse import quote
 
 from seaqa_ai import config
-from seaqa_ai.utils.constants import ConnectionType, ExtraSourceType
+from seaqa_ai.utils.constants import ConnectionType
 from seaqa_ai.utils.record import ensure_record_context
 from seaqa_ai.utils.record.identity import record_key
 from seaqa_ai.utils.tools import BasicTool
@@ -14,7 +14,7 @@ _SEARCH_TOOLS_RESULT_FORMAT = """
     {
         "reference_label": "<reference_0>",
         "type": "github_issue | discourse_forum | email | ...",
-        "connection_id": "Connection ID, or null for extra sources",
+        "connection_id": "Connection ID",
         "record_id": 123,
         "title": "Title",
         "ai_summary": "Search result's summary",
@@ -27,7 +27,7 @@ _SEARCH_TOOLS_RESULT_FORMAT = """
     }, {
         "reference_label": "<reference_1>",
         "type": "github_issue | discourse_forum | email | ...",
-        "connection_id": "Connection ID, or null for extra sources",
+        "connection_id": "Connection ID",
         "record_id": 456,
         "title": "Title",
         "ai_summary": "Search result's summary",
@@ -80,26 +80,24 @@ class BasicSearchTool(BasicTool):
         if record_id is None:
             return ''
 
-        if source_type == ExtraSourceType.KNOWLEDGE_BASE.value:
-            record_path = f'/knowledge-base/{record_id}/'
-        elif ConnectionType.is_valid(source_type) and connection_id:
+        if ConnectionType.is_valid(source_type) and connection_id:
             record_path = f'/connections/{connection_id}/records/{record_id}/'
         else:
             return ''
 
         return f'{project_base_url}{record_path}'
 
-    def _search(self, query, connections, extra_sources, context, app, tool_executor, call_back):
+    def _search(self, query, connections, context, app, tool_executor, call_back):
         assert isinstance(query, str), "Your search query must be a string"
         ensure_record_context(context)
         reference_pool = context['reference_pool']
-        if not connections and not extra_sources:
+        if not connections:
             return []
 
         limit = self.SINGLE_TOOL_MAX_SOURCES_COUNT
 
         current_search_results, rerank_token_usage = app.ai_services.search(
-            query, connections, extra_sources, context, limit, call_back, tool_name=self.tool['name'],
+            query, connections, context, limit, call_back, tool_name=self.tool['name'],
         )
 
         tool_executor.record_token_usage(rerank_token_usage)
@@ -114,7 +112,7 @@ class BasicSearchTool(BasicTool):
         to_observation = []
         for search_result in current_search_results:
             source_type = search_result['type']
-            connection_id = None if ExtraSourceType.is_valid(source_type) else search_result['connection_id']
+            connection_id = search_result['connection_id']
             record_id = search_result['_id']
             record_hash = record_key(source_type, connection_id, record_id)
             if record_hash in observed_records:
@@ -180,10 +178,7 @@ class DocumentsSearch(BasicSearchTool):
     }
 
     def execute(self, query, context, app, tool_executor, call_back):
-        extra_sources = ExtraSourceType.get_document_extra_source_types()
-        if context.get('extra_sources') is not None:
-            extra_sources = [s for s in context['extra_sources'] if s in extra_sources]
-        return self._search(query, context.get('document_connections', []), extra_sources, context, app, tool_executor, call_back)
+        return self._search(query, context.get('document_connections', []), context, app, tool_executor, call_back)
 class IssuesSearch(BasicSearchTool):
     tool = {
         'type': 'function',
@@ -213,10 +208,7 @@ class IssuesSearch(BasicSearchTool):
     }
 
     def execute(self, query, context, app, tool_executor, call_back):
-        extra_sources = ExtraSourceType.get_issue_extra_source_types()
-        if context.get('extra_sources') is not None:
-            extra_sources = [s for s in context['extra_sources'] if s in extra_sources]
-        return self._search(query, context.get('issue_connections', []), extra_sources, context, app, tool_executor, call_back)
+        return self._search(query, context.get('issue_connections', []), context, app, tool_executor, call_back)
 
 class TasksSearch(BasicSearchTool):
     tool = {
@@ -247,7 +239,4 @@ class TasksSearch(BasicSearchTool):
     }
 
     def execute(self, query, context, app, tool_executor, call_back):
-        extra_sources = ExtraSourceType.get_task_extra_source_types()
-        if context.get('extra_sources') is not None:
-            extra_sources = [s for s in context['extra_sources'] if s in extra_sources]
-        return self._search(query, context.get('task_connections', []), extra_sources, context, app, tool_executor, call_back)
+        return self._search(query, context.get('task_connections', []), context, app, tool_executor, call_back)

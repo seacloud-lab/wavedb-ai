@@ -12,8 +12,7 @@ from seaqa_ai.utils import sanitize_project_prompt
 # Shared by Chat and ALL Agent phases (including phases with pre-injected records).
 GET_RECORDS_OBSERVATION_CONTRACT = (
     '- `get_records` accepts `{"targets": [{"source_type": "...", "connection_id": 7, "record_id": 123}]}`. '
-    'For `knowledge_base`, `connection_id` must be `null`; '
-    'for connection sources, `connection_id` is an integer.\n'
+    '`connection_id` is an integer.\n'
     '- Each `get_records` observation is an array where each item corresponds independently '
     'to one target: a successful record, `{error: ...}`, or `{notice: ...}`.\n'
     '- Only successful record items are factual evidence. Read `content` (including '

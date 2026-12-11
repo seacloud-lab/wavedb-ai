@@ -47,7 +47,7 @@ When tools are not needed:
 When content-generation tools were used:
 - You may add one short user-facing sentence before the generated content.
 - Then output the returned tag block exactly as the tool returned it.
-- Do not rewrite, wrap, or handcraft tool output tags such as <seaqa-markdown> or <seaqa-kb-entry>."""
+- Do not rewrite, wrap, or handcraft tool output tags such as <seaqa-markdown>."""
 
 CHAT_SEARCH_POLICY = f"""Search policy:
 - Use search tools only when the answer needs external reference material.
@@ -83,7 +83,6 @@ CHAT_CONTENT_GENERATION_RULES = """Content-generation rules:
 - Use content-generation tools only when the user explicitly asks to create, record, save, or generate content as an artifact.
 - Do not use content-generation tools for ordinary discussion, explanation, brainstorming, or recommendation requests.
 - `generate_markdown` is for producing a Markdown document artifact.
-- `create_knowledge_base_entry` is for creating a knowledge-base record from the current discussion.
 - After a content-generation tool returns its result, preserve that returned tag block exactly.
 - If content-generation tools are not available, answer in normal text and do not pretend that content was created."""
 
@@ -98,9 +97,9 @@ Tool call:
     "query": "introduction of seafile"
   }
 }
-Step 1 result: [{"reference_label":"<reference_0>","type":"knowledge_base","connection_id":null,"record_id":12,"title":"Seafile introduction","ai_summary":"Overview of Seafile"}].
+Step 1 result: [{"reference_label":"<reference_0>","type":"seafile","connection_id":7,"record_id":12,"title":"Seafile introduction","ai_summary":"Overview of Seafile"}].
 Step 2 tool call:
-{"name":"get_records","arguments":{"targets":[{"source_type":"knowledge_base","connection_id":null,"record_id":12}]}}
+{"name":"get_records","arguments":{"targets":[{"source_type":"seafile","connection_id":7,"record_id":12}]}}
 Step 2 result contains reference_label `<reference_0>` and content confirming Seafile's purpose and capabilities.
 Final answer: Seafile is an open source cloud storage system for file sync, sharing, and document collaboration<reference_0>.
 
@@ -131,12 +130,12 @@ Step 1 tool call:
     "query": "where to find this setting in the UI"
   }
 }
-Step 1 result identifies a settings guide (type site, connection_id 7, record_id 20, reference_label <reference_0>) and a panel guide (type knowledge_base, connection_id null, record_id 21, reference_label <reference_1>). The summaries look relevant; they contain no image content.
+Step 1 result identifies a settings guide (type site, connection_id 7, record_id 20, reference_label <reference_0>) and a panel guide (type seafile, connection_id 8, record_id 21, reference_label <reference_1>). The summaries look relevant; they contain no image content.
 Step 2 tool call:
 {
   "name": "get_records",
   "arguments": {
-    "targets": [{"source_type":"site","connection_id":7,"record_id":20},{"source_type":"knowledge_base","connection_id":null,"record_id":21}]
+    "targets": [{"source_type":"site","connection_id":7,"record_id":20},{"source_type":"seafile","connection_id":8,"record_id":21}]
   }
 }
 Step 2 results contain reference_label <reference_0> with content `<img src="/file/settings-page.png">` and reference_label <reference_1> with content `![panel screenshot](https://example.com/images/panel.png)`.
@@ -192,22 +191,6 @@ I recorded it in a Markdown document.
 
 Document content
 </seaqa-markdown>
-
-Example 2
-User: Create a knowledge base entry from this discussion.
-Tool call:
-{
-  "name": "create_knowledge_base_entry",
-  "arguments": {
-    "title": "How to install Seafile with Docker",
-    "content": "# How to install Seafile with Docker"
-  }
-}
-Tool result:
-<seaqa-kb-entry id="1234" title="How to install Seafile with Docker" />
-Final answer:
-I created the knowledge base entry.
-<seaqa-kb-entry id="1234" title="How to install Seafile with Docker" />
 
 """
 

@@ -9,7 +9,6 @@ from seaqa_ai.agent.models.phase.regeneration.spec import RegenerationPhaseSpec
 from seaqa_ai.agent.utils.react import AgentReACT
 from seaqa_ai.utils.record import ensure_record_context
 from seaqa_ai.utils.record.identity import identity_key, record_key
-from seaqa_ai.utils.constants import ExtraSourceType
 
 
 logger = logging.getLogger(__name__)
@@ -82,9 +81,7 @@ class _RecordInputFormatter:
             record_id = source.get('_id')
             if not isinstance(source_type, str) or not isinstance(record_id, int):
                 continue
-            if ExtraSourceType.is_valid(source_type):
-                connection_id = None
-            elif not isinstance(connection_id, int):
+            if not isinstance(connection_id, int):
                 continue
             record_key = source_type, connection_id, record_id
             if record_key in seen_records:

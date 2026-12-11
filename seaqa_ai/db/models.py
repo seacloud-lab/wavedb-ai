@@ -4,7 +4,6 @@ from sqlalchemy import Column, BigInteger, Enum, String, DateTime, Text, Boolean
 from seaqa_ai.db import Base
 from seaqa_ai.utils import localize_time
 from seaqa_ai.utils.constants import merge_project_agent_settings_defaults
-from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +24,6 @@ class Project(Base):
     text_color = Column(String(length=50), nullable=True)
     icon = Column(String(length=50), nullable=True)
     settings = Column(Text, nullable=True)
-    knowledge_base_indexed_at = Column(DateTime, nullable=True)
-    knowledge_base_ai_indexed_at = Column(DateTime, nullable=True)
 
     @classmethod
     def get_all_active_projects(cls, session, page: int = 1, page_size: int = 50):

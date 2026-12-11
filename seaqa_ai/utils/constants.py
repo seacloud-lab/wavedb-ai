@@ -87,37 +87,8 @@ class ConnectionType(Enum):
             for item in cls if item.value in SOURCES_TYPE.TASKS.value
         ]
 
-class ExtraSourceType(Enum):
-    KNOWLEDGE_BASE = 'knowledge_base'
-
-    @classmethod
-    def is_valid(cls, value):
-        return value in {item.value for item in cls}
-
-    @classmethod
-    def get_document_extra_source_types(cls):
-        return [
-            item.value
-            for item in cls if item.value in SOURCES_TYPE.DOCUMENTS.value
-        ]
-    
-    @classmethod
-    def get_issue_extra_source_types(cls):
-        return [
-            item.value
-            for item in cls if item.value in SOURCES_TYPE.ISSUES.value
-        ]
-
-    @classmethod
-    def get_task_extra_source_types(cls):
-        return [
-            item.value
-            for item in cls if item.value in SOURCES_TYPE.TASKS.value
-        ]
-
 class SOURCES_TYPE(Enum):
     DOCUMENTS = (
-        ExtraSourceType.KNOWLEDGE_BASE.value,
         ConnectionType.SITE.value,
         ConnectionType.SEAFILE.value
     )
@@ -174,7 +145,6 @@ class LLMCallPurpose(Enum):
     AGENT_STEP = 'agent_step'
     VALIDATE_CHAT_INPUT = 'validate_chat_input'
     GENERATE_CHAT_TITLE = 'generate_chat_title'
-    GENERATE_KB_RECORD = 'generate_kb_record'
     GENERATE_SUMMARY = 'generate_summary'
     RERANK = 'rerank'
     SEARCH_QUERY_EMBEDDING = 'search_query_embedding'
