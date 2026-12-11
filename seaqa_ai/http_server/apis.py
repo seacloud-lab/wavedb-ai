@@ -15,7 +15,6 @@ from seaqa_ai.skills.loader import (
 from seaqa_ai.utils import chunk_text
 from seaqa_ai.utils.constants import AIScenario, LLMCallPurpose
 from seaqa_ai.services.chat_service import SyncChat, StreamingChat
-from seaqa_ai.agent.agent_service import MissingRequiredLinkedTicket
 from seaqa_ai.agent.agent_service.run_rebuilder import regenerate_agent_suggestions as regenerate
 
 logger = logging.getLogger(__name__)
@@ -96,10 +95,7 @@ def get_ai_reply():
     llm_model = data.get('llm_model')
     stream = data.get('stream', False)
     project_prompt = data.get('project_prompt', '')
-    is_external_portal = data.get('is_external_portal', False) is True
-    portal_chat_prompt = data.get('portal_chat_prompt', '')
     connection_ids = data.get('connection_ids')
-    extra_sources = data.get('extra_sources')
     disabled_builtin_skills = data.get('disabled_builtin_skills') or []
     scenario = data.get('scenario', AIScenario.CHAT.value)
     context = {
@@ -107,10 +103,7 @@ def get_ai_reply():
         'project_uuid': project_uuid,
         'org_id': org_id,
         'project_prompt': project_prompt,
-        'is_external_portal': is_external_portal,
-        'portal_chat_prompt': portal_chat_prompt,
         'connection_ids': connection_ids,
-        'extra_sources': extra_sources,
         'disabled_builtin_skills': disabled_builtin_skills if isinstance(disabled_builtin_skills, list) else [],
         'skip_search_record_hashes': [
             gen_record_hash(attachment.get('type'), attachment.get('connection_id'), attachment.get('record_id'))
@@ -119,12 +112,6 @@ def get_ai_reply():
         ],
         'scenario': scenario,
     }
-    if not is_external_portal:
-        username = data.get('username')
-        if not username:
-            return {'error_msg': 'username invalid.'}, 400
-        context['username'] = username
-
     if not message:
         return {'error_msg': 'question invalid.'}, 400
     if not project_uuid:
@@ -175,8 +162,6 @@ def validate_chat_input():
         'project_uuid': data.get('project_uuid'),
         'session_uuid': data.get('session_uuid'),
         'project_prompt': data.get('project_prompt', ''),
-        'is_external_portal': data.get('is_external_portal', False) is True,
-        'portal_chat_prompt': data.get('portal_chat_prompt', ''),
         'scenario': data.get('scenario', AIScenario.CHAT.value),
     }
     try:
@@ -227,91 +212,6 @@ def generate_chat_title():
         return {'error_msg': 'Internet server error.'}, 500
     return {'title': title}, 200
 
-
-@flask_app.route('/convert-record-to-ticket', methods=['POST'])
-def convert_record_to_ticket():
-    is_valid = check_auth_token(request)
-    if not is_valid:
-        return {'error_msg': 'Permission denied'}, 403
-
-    try:
-        data = json.loads(request.data)
-    except Exception as e:
-        logger.exception(e)
-        return {'error_msg': 'Bad request.'}, 400
-
-    record_detail = data.get('record_detail')
-    org_id = data.get('org_id')
-    project_uuid = data.get('project_uuid')
-    scenario = data.get('scenario', AIScenario.RECORD_GENERATION.value)
-
-    context = {
-        'org_id': org_id,
-        'project_uuid': project_uuid,
-        'scenario': scenario,
-    }
-
-    if not record_detail:
-        return {'error_msg': 'record_detail invalid.'}, 400
-
-    try:
-        draft = flask_app.app.ai_services.gen_ticket_from_record(record_detail, context) or {}
-    except Exception as e:
-        logger.exception(e)
-        return {'error_msg': 'Internet server error.'}, 500
-    tags = draft.get('tags') if isinstance(draft.get('tags'), list) else []
-    priority = draft.get('priority')
-    if isinstance(priority, bool) or not isinstance(priority, int):
-        priority = 0
-    return {
-        'title': draft.get('title', ''),
-        'description': draft.get('description', ''),
-        'type': draft.get('type', '') or '',
-        'priority': priority,
-        'tags': tags,
-    }, 200
-
-
-@flask_app.route('/convert-ticket-to-kb-record', methods=['POST'])
-def convert_ticket_to_kb_record():
-    is_valid = check_auth_token(request)
-    if not is_valid:
-        return {'error_msg': 'Permission denied'}, 403
-
-    try:
-        data = json.loads(request.data)
-    except Exception as e:
-        logger.exception(e)
-        return {'error_msg': 'Bad request.'}, 400
-
-    ticket_title = data.get('ticket_title')
-    ticket_content = data.get('ticket_content')
-    ticket_comments = data.get('ticket_comments') or data.get('comments') or []
-
-    org_id = data.get('org_id')
-    project_uuid = data.get('project_uuid')
-    scenario = data.get('scenario', AIScenario.RECORD_GENERATION.value)
-
-    context = {
-        'org_id': org_id,
-        'project_uuid': project_uuid,
-        'scenario': scenario,
-    }
-
-    if not ticket_title and not ticket_content:
-        return {'error_msg': 'ticket data invalid.'}, 400
-    if not project_uuid:
-        return {'error_msg': 'project_uuid invalid.'}, 400
-    if ticket_comments and not isinstance(ticket_comments, list):
-        return {'error_msg': 'ticket_comments invalid.'}, 400
-
-    try:
-        kb_title, kb_content = flask_app.app.ai_services.gen_kb_record_from_ticket(ticket_title or '', ticket_content or '', ticket_comments or [], context)
-    except Exception as e:
-        logger.exception(e)
-        return {'error_msg': 'Internet server error.'}, 500
-
-    return {'kb_title': kb_title, 'kb_content': kb_content}, 200
 
 @flask_app.route('/generate-summary', methods=['POST'])
 def generate_summary():
@@ -543,7 +443,7 @@ def regenerate_agent_suggestions():
             original_suggestions=original_suggestions,
             removed_suggestion_ids=removed_suggestion_ids,
         )
-    except (ValueError, MissingRequiredLinkedTicket) as e:
+    except ValueError as e:
         logger.warning('Failed to regenerate agent suggestions: %s', e)
         return {'error_msg': str(e) or 'Bad request.'}, 400
     except Exception as e:

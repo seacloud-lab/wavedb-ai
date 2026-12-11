@@ -1,13 +1,12 @@
 """Shared schemas and validation for record identities."""
 
 from seaqa_ai.utils import gen_record_hash
-from seaqa_ai.utils.constants import ConnectionType, ExtraSourceType
+from seaqa_ai.utils.constants import ConnectionType
 
 
-EXTRA_RECORD_SOURCE_TYPES = ExtraSourceType.get_document_extra_source_types() + ExtraSourceType.get_issue_extra_source_types() + ExtraSourceType.get_task_extra_source_types()
 CONNECTION_RECORD_SOURCE_TYPES = ConnectionType.get_document_connection_types() + ConnectionType.get_issue_connection_types() + ConnectionType.get_task_connection_types()
 
-ALL_SOURCES_TYPES = EXTRA_RECORD_SOURCE_TYPES + CONNECTION_RECORD_SOURCE_TYPES
+ALL_SOURCES_TYPES = CONNECTION_RECORD_SOURCE_TYPES
 
 
 def record_identity_schema(*, nested=False):
@@ -18,12 +17,8 @@ def record_identity_schema(*, nested=False):
             'description': 'The record source type.',
         },
         'connection_id': {
-            'type': ['integer', 'null'],
-            'description': (
-                'Use null only for ticket, portal_issue, and knowledge_base records. Use an integer for '
-                'site, seafile, github_issue, discourse_forum, email, general_task, '
-                'linear, jira_issue, and discord records.'
-            ),
+            'type': 'integer',
+            'description': 'The connection ID for this record.',
         },
         'record_id': {
             'type': 'integer',
@@ -36,32 +31,7 @@ def record_identity_schema(*, nested=False):
         'required': ['source_type', 'connection_id', 'record_id'],
         'additionalProperties': False,
     }
-    if not nested:
-        return schema
-
-    def branch(source_types, connection_id_type):
-        branch_properties = dict(properties)
-        branch_properties['source_type'] = {
-            **branch_properties['source_type'],
-            'enum': list(source_types),
-        }
-        branch_properties['connection_id'] = {
-            **branch_properties['connection_id'],
-            'type': connection_id_type,
-        }
-        return {
-            'type': 'object',
-            'properties': branch_properties,
-            'required': list(schema['required']),
-            'additionalProperties': False,
-        }
-
-    return {
-        'anyOf': [
-            branch(EXTRA_RECORD_SOURCE_TYPES, 'null'),
-            branch(CONNECTION_RECORD_SOURCE_TYPES, 'integer'),
-        ],
-    }
+    return schema
 
 
 def identity_key(identity):
@@ -74,7 +44,8 @@ def identity_key(identity):
     if (
         not isinstance(source_type, str)
         or not source_type
-        or (connection_id is not None and not isinstance(connection_id, int))
+        or isinstance(connection_id, bool)
+        or not isinstance(connection_id, int)
         or not isinstance(record_id, int)
     ):
         return None
@@ -96,9 +67,6 @@ def validate_record_identity(source_type, connection_id, record_id):
         )
     if isinstance(record_id, bool) or not isinstance(record_id, int):
         raise ValueError('record_id must be an integer')
-    if source_type in EXTRA_RECORD_SOURCE_TYPES:
-        if connection_id is not None:
-            raise ValueError(f'connection_id must be null for {source_type}')
-    elif isinstance(connection_id, bool) or not isinstance(connection_id, int):
+    if isinstance(connection_id, bool) or not isinstance(connection_id, int):
         raise ValueError(f'connection_id must be an integer for {source_type}')
     return source_type

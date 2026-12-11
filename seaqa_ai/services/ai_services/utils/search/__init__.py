@@ -1,11 +1,10 @@
 import logging
 from seaqa_ai.utils import gen_record_hash
-from seaqa_ai.utils.constants import ExtraSourceType
-from seaqa_ai.seadb_models.utils import get_connection_table_name, SCHEMA_TABLE_CONNECTION, EXTRA_SOURCE_TABLE_MAP
+from seaqa_ai.seadb_models.utils import get_connection_table_name, SCHEMA_TABLE_CONNECTION
 
 logger = logging.getLogger(__name__)
 
-SEARCH_METADATA_FIELDS = ('url', 'state', 'state_reason', 'substate', 'resolved', 'linked_ticket')
+SEARCH_METADATA_FIELDS = ('url', 'state', 'state_reason', 'substate', 'resolved')
 
 
 def search_records_to_map(search_records, search_results, skip_search_record_hashes=[]):
@@ -23,10 +22,6 @@ def search_records_to_map(search_records, search_results, skip_search_record_has
             connection_id = int(record.get('connection_id', 'unknown'))
         except:
             connection_id = record.get('connection_id', 'unknown')
-        is_extra_source = ExtraSourceType.is_valid(record['type'])
-        if is_extra_source:
-            connection_id = record['type']
-
         try:
             record_id = int(record['_id'])
         except:
@@ -34,7 +29,7 @@ def search_records_to_map(search_records, search_results, skip_search_record_has
 
         # Ignore if the record in skip record list
         record_hex = gen_record_hash(
-            record['type'], None if is_extra_source else connection_id, record_id,
+            record['type'], connection_id, record_id,
         )
         if record_hex in skip_search_record_hashes:
             continue
@@ -62,7 +57,7 @@ def get_search_result_metadata(search_results, seadb_service, project_uuid, conn
     """Read only lightweight fields available in each source's schema."""
     for connection_id, record_id_record_map in search_results.items():
         connection_type = connection_id_type_map[connection_id]
-        table = EXTRA_SOURCE_TABLE_MAP.get(connection_type) or SCHEMA_TABLE_CONNECTION.get(connection_type)
+        table = SCHEMA_TABLE_CONNECTION.get(connection_type)
         fields = [name for name in SEARCH_METADATA_FIELDS if name in table.column]
         if not fields:
             continue
@@ -97,14 +92,13 @@ def get_title_and_ai_summary_of_search_results(search_results, seadb_service, pr
 
     search_results also present as return
 
-    The notes of this function see KNOWLEDGE_BASE as example
     """
 
     for connection_id, record_id_record_map in search_results.items():
         connection_type = connection_id_type_map[connection_id]
         records_table_name = get_connection_table_name(connection_type, connection_id)
 
-        # query title and ai_summary for current connection (including tk, kb)
+        # Query title and summary for the current connector records.
         records_in_seadb = seadb_service.get_records_by_pks(
             base_id=project_uuid,
             table_name=records_table_name,

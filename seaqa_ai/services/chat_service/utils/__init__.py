@@ -19,7 +19,7 @@ from seaqa_ai.utils.prompts import build_project_context_prompt
 
 logger = logging.getLogger(__name__)
 
-def build_chat_tool_prompt(is_external_portal=False, skip_tool_examples=False):
+def build_chat_tool_prompt(skip_tool_examples=False):
     tool_prompt_sections = [
         CHAT_GLOBAL_TOOL_RULES,
         CHAT_SEARCH_POLICY,
@@ -30,16 +30,14 @@ def build_chat_tool_prompt(is_external_portal=False, skip_tool_examples=False):
     if not skip_tool_examples:
         tool_prompt_sections.append(CHAT_SEARCH_TOOLS_EXAMPLES)
 
-    if not is_external_portal:
-        tool_prompt_sections.append(CHAT_CONTENT_GENERATION_RULES)
-        if not skip_tool_examples:
-            tool_prompt_sections.append(CHAT_CONTENT_GENERATOR_TOOLS_EXAMPLES)
+    tool_prompt_sections.append(CHAT_CONTENT_GENERATION_RULES)
+    if not skip_tool_examples:
+        tool_prompt_sections.append(CHAT_CONTENT_GENERATOR_TOOLS_EXAMPLES)
 
     return '\n\n'.join(tool_prompt_sections)
 
-def build_chat_system_prompts(project_prompt='', is_external_portal=False, portal_chat_prompt='', skip_tool_examples=False, context=None, seadb_service=None):
+def build_chat_system_prompts(project_prompt='', skip_tool_examples=False, context=None, seadb_service=None):
     tool_prompt = build_chat_tool_prompt(
-        is_external_portal=is_external_portal,
         skip_tool_examples=skip_tool_examples,
     )
 
@@ -70,16 +68,6 @@ def build_chat_system_prompts(project_prompt='', is_external_portal=False, porta
         prompts.append({
             'role': 'system',
             'content': project_context_prompt,
-        })
-
-    if is_external_portal and portal_chat_prompt and portal_chat_prompt.strip():
-        prompts.append({
-            'role': 'system',
-            'content': (
-                'Special rule for current portal user:\n'
-                f'{portal_chat_prompt}\n\n'
-                'Use this context only when it does not conflict with higher-priority system rules.'
-            )
         })
 
     return prompts

@@ -4,10 +4,6 @@ import logging
 import threading
 
 from seaqa_ai.agent.models import AgentTask
-from seaqa_ai.agent.agent_service.constants import (
-    LINKED_TICKET_TRACE_EVENT_TYPES,
-    REQUIRED_LINKED_TICKET_TRACE_EVENT_TYPES,
-)
 from seaqa_ai.agent.agent_service.phase_promoters import AgentPhasePromoter
 from seaqa_ai.utils.record import read_record
 from seaqa_ai.agent.utils.react.tracer import AgentReACTTracer
@@ -18,10 +14,6 @@ from seaqa_ai.utils.llm_api import get_responses_client_by_model_id
 
 
 logger = logging.getLogger(__name__)
-
-
-class MissingRequiredLinkedTicket(Exception):
-    """A trigger that requires a linked Ticket has none."""
 
 
 class AgentService:
@@ -48,9 +40,7 @@ class AgentService:
                 context=context,
             )
 
-            tracer, trace_context = self._build_trace_context(
-                task, context, trigger_record,
-            )
+            tracer, trace_context = self._build_trace_context(task, trigger_record)
             context.update(trace_context)
 
             run_id = self._create_run_record(
@@ -68,10 +58,6 @@ class AgentService:
             agent_settings = settings.get('agent') or {}
             if not isinstance(agent_settings, dict):
                 agent_settings = {}
-            ticket_rules = agent_settings.get('ticket_rules') or ''
-            if not isinstance(ticket_rules, str) or trace_context.get('source_type') != 'ticket':
-                ticket_rules = ''
-
             responses_client = get_responses_client_by_model_id(
                 self.app.data_logger,
                 agent_settings.get('model'),
@@ -84,7 +70,6 @@ class AgentService:
                 tracer,
                 context,
                 project_prompt=settings.get('prompt', ''),
-                ticket_rules=ticket_rules,
             ).start()
 
             flush_result = tracer.flush()
@@ -106,15 +91,6 @@ class AgentService:
                 daemon=True,
             ).start()
 
-        except MissingRequiredLinkedTicket:
-            logger.warning(
-                'Skipping agent task without required linked ticket: '
-                'task_id=%s trigger=%s:%s event_type=%s',
-                task.task_id,
-                task.trigger_event.source_type,
-                task.trigger_event.record_id,
-                task.trigger_event.event_type,
-            )
         except Exception as error:
             if run_id is not None:
                 self._finalize_run_record(
@@ -178,36 +154,7 @@ class AgentService:
     def _source_id(connection_id, record_id):
         return record_id if connection_id is None else f'{connection_id}_{record_id}'
 
-    def _build_trace_context(self, task, context, trigger_record):
-        if task.trigger_event.event_type in LINKED_TICKET_TRACE_EVENT_TYPES:
-            linked_ticket_id = trigger_record.get('linked_ticket')
-            if linked_ticket_id:
-                try:
-                    linked_ticket_record = read_record(
-                        source_type='ticket',
-                        connection_id=None,
-                        record_id=linked_ticket_id,
-                        project_uuid=task.project_uuid,
-                        app=self.app,
-                        context=context,
-                    )
-                except Exception:
-                    logger.warning(
-                        'Failed to load linked ticket %s for %s:%s; using the triggering record.',
-                        linked_ticket_id,
-                        task.trigger_event.source_type,
-                        task.trigger_event.record_id,
-                        exc_info=True,
-                    )
-                else:
-                    return self._build_linked_ticket_trace_context(
-                        task, trigger_record, linked_ticket_record,
-                    )
-            elif task.trigger_event.event_type in REQUIRED_LINKED_TICKET_TRACE_EVENT_TYPES:
-                raise MissingRequiredLinkedTicket
-        return self._build_trigger_trace_context(task, trigger_record)
-
-    def _build_trigger_trace_context(self, task, trigger_record):
+    def _build_trace_context(self, task, trigger_record):
         trigger = task.trigger_event
         source_id = self._source_id(trigger.connection_id, trigger.record_id)
         source_title = trigger_record.get('title', '')
@@ -219,29 +166,6 @@ class AgentService:
             'trigger_source_id': source_id,
             'trigger_source_title': source_title,
             'trigger_record': trigger_record,
-        }
-
-    def _build_linked_ticket_trace_context(self, task, trigger_record, linked_ticket_record):
-        trigger = task.trigger_event
-        trigger_source_id = self._source_id(trigger.connection_id, trigger.record_id)
-        trigger_source_title = trigger_record.get('title', '')
-        linked_ticket_id = int(linked_ticket_record['_pk'])
-        linked_ticket_identity = {
-            'source_type': 'ticket',
-            'connection_id': None,
-            'record_id': linked_ticket_id,
-        }
-        linked_ticket_title = linked_ticket_record.get('title', '')
-        return self._new_tracer(task), {
-            'source_type': 'ticket',
-            'source_id': linked_ticket_id,
-            'source_title': linked_ticket_title,
-            'trigger_source_type': trigger.source_type,
-            'trigger_source_id': trigger_source_id,
-            'trigger_source_title': trigger_source_title,
-            'trigger_record': trigger_record,
-            'linked_ticket_record': linked_ticket_record,
-            'linked_ticket_identity': linked_ticket_identity,
         }
 
     ##### Tracer & SeaDB record OP #####
@@ -275,9 +199,7 @@ class AgentService:
                     event.pop(value_key, None)
             elif value is None:
                 event.pop(value_key, None)
-        # The record that the triggering event fired on. When the run is owned by
-        # a linked ticket this differs from owner_source_* and lets the UI jump
-        # to the actual source record (e.g. the GitHub issue, not the ticket).
+        # Preserve the record identity that triggered this run for the UI.
         event['trigger_source'] = {
             'type': trigger_source_type or '',
             'id': str(trigger_source_id) if trigger_source_id is not None else '',
@@ -320,11 +242,3 @@ class AgentService:
                 'suggestions_status': suggestions_status,
             }}],
         )
-        if status == 'completed' and task.trigger_event.source_type == 'ticket':
-            self.app.seadb_service.update_rows(
-                task.project_uuid,
-                SchemaTables.TICKETS.table_name(),
-                [{'pk': task.trigger_event.record_id, 'row': {
-                    'last_agent_processed_at': now_iso(),
-                }}],
-            )

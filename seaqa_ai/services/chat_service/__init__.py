@@ -5,8 +5,8 @@ from abc import abstractmethod
 from collections import deque
 from seaqa_ai import config
 from seaqa_ai.db import init_db_session_class
-from seaqa_ai.db.models import ProjectConnection, PortalChatMessages, ChatMessages
-from seaqa_ai.utils import uuid_str_to_32_chars, remove_reference_markers, remove_sources_content_and_snippets, get_answer_and_sources
+from seaqa_ai.db.models import ProjectConnection, ChatMessages
+from seaqa_ai.utils import uuid_str_to_32_chars, remove_sources_content_and_snippets, get_answer_and_sources
 from seaqa_ai.utils.constants import ConnectionType, LLMCallPurpose
 from seaqa_ai.utils.llm_api import get_responses_client_by_model_id, STREAM_TEXT_DELTA, STREAM_REASONING_DELTA, STREAM_COMPLETED
 from seaqa_ai.utils.sse import SSE
@@ -15,13 +15,12 @@ from seaqa_ai.utils.tools import OpenAIToolExecutor, SEARCH_TOOL_NAMES
 from seaqa_ai.services.chat_service.utils.chat_utils import BasicChatUtils, StreamingChatUtils
 from seaqa_ai.services.chat_service.utils.memory import build_memory_from_db, ChatMemory
 from seaqa_ai.utils.tools import TestTool, DocumentsSearch, IssuesSearch, TasksSearch, GetRecords
-from seaqa_ai.services.chat_service.tools.content_generators import KnowledgeBaseEntryCreator, MarkdownGenerator, TicketCreator
+from seaqa_ai.services.chat_service.tools.content_generators import MarkdownGenerator
 from seaqa_ai.services.chat_service.system_prompts import MAX_STEPS_DISABLE_TOOL_CALLS_PROMPT
 from seaqa_ai.services.chat_service.utils import combine_attachments_to_message, \
     strip_content_details_from_attachments, build_chat_system_prompts, build_user_message_content, \
     extract_skill_command_from_message
 from seaqa_ai.services.chat_service.utils.callbacker import ChatCallBacker
-from seaqa_ai.services.chat_service.utils.portal_citations import prepare_portal_citations
 from seaqa_ai.skills.registry import SkillRegistry
 from seaqa_ai.skills.tool import LoadExtraSkill
 
@@ -38,8 +37,6 @@ class BasicChat(object):
         )
         self.content_generators = (
             MarkdownGenerator(),
-            KnowledgeBaseEntryCreator(),
-            TicketCreator(),
         )
         self.test_tool = TestTool()
         self.load_extra_skill_tool = LoadExtraSkill()
@@ -47,8 +44,7 @@ class BasicChat(object):
     def _prepare_chat_memory(self, system_prompts, session_uuid, context):
         if session_uuid and not config.DISABLE_CONTEXT:
             try:
-                message_model = PortalChatMessages if context.get('is_external_portal') else ChatMessages
-                return build_memory_from_db(self.db_session_class, system_prompts, session_uuid, config.CONTEXT_WINDOW_LIMIT, config.CONTEXT_HISTORY_VALID_TIME, message_model=message_model)
+                return build_memory_from_db(self.db_session_class, system_prompts, session_uuid, config.CONTEXT_WINDOW_LIMIT, config.CONTEXT_HISTORY_VALID_TIME, message_model=ChatMessages)
             except Exception as e:
                 logger.warning(f'Failure to build context: {e}')
         return ChatMemory(system_prompts)
@@ -98,27 +94,11 @@ class BasicChat(object):
         for tool in self.search_tools:
             tool.register(tool_executor, context=context, app=self.app)
         GetRecords().register(tool_executor, context=context, app=self.app)
-        if not context.get('is_external_portal'):
-            for tool in self.content_generators:
-                tool.register(tool_executor, context=context)
+        for tool in self.content_generators:
+            tool.register(tool_executor, context=context)
         if config.ENABLE_TEST_TOOL:
             self.test_tool.register(tool_executor)
         self.load_extra_skill_tool.register(tool_executor, context=context, app=self.app)
-
-    def _apply_portal_citation_policy(self, answer, sources, context):
-        if not context.get('is_external_portal'):
-            return answer, sources
-        try:
-            return prepare_portal_citations(
-                answer,
-                sources,
-                self.app.seadb_service,
-                self.db_session_class,
-                context.get('project_uuid'),
-            )
-        except Exception as e:
-            logger.exception(f'Failure to prepare portal citations: {e}')
-            return remove_reference_markers(answer or ''), []
 
     def _load_selected_skill(self, tool_executor, memory, context):
         skill_id = context.get('selected_skill_id')
@@ -161,8 +141,6 @@ class SyncChat(BasicChat):
 
         system_prompts = build_chat_system_prompts(
             project_prompt=project_prompt,
-            is_external_portal=context.get('is_external_portal', False),
-            portal_chat_prompt=context.get('portal_chat_prompt', ''),
             context=context,
             seadb_service=self.app.seadb_service,
         )
@@ -282,11 +260,10 @@ class SyncChat(BasicChat):
 
                 # filter invalid references
                 answer, sources = get_answer_and_sources(context.get('reference_pool'), content)
-                answer, sources = self._apply_portal_citation_policy(answer, sources, context)
 
                 return {
                     'answer': answer,
-                    'thought_process': {} if context.get('is_external_portal') else tool_executor.thought_process.details,
+                    'thought_process': tool_executor.thought_process.details,
                     'sources': remove_sources_content_and_snippets(sources)
                 }
         raise AssertionError('Invalid AI responses led to unexpected steps.')
@@ -305,8 +282,6 @@ class StreamingChat(BasicChat):
 
             system_prompts = build_chat_system_prompts(
                 project_prompt=project_prompt,
-                is_external_portal=context.get('is_external_portal', False),
-                portal_chat_prompt=context.get('portal_chat_prompt', ''),
                 context=context,
                 seadb_service=self.app.seadb_service,
             )
@@ -535,9 +510,8 @@ class StreamingChat(BasicChat):
 
                     # filter invalid references
                     answer, sources = get_answer_and_sources(context.get('reference_pool'), content)
-                    answer, sources = self._apply_portal_citation_policy(answer, sources, context)
 
-                    thought_process = {} if context.get('is_external_portal') else tool_executor.thought_process.details
+                    thought_process = tool_executor.thought_process.details
                     yield SSE.results(answer, remove_sources_content_and_snippets(sources), thought_process)
                     yield SSE.done()
                     break
@@ -545,7 +519,7 @@ class StreamingChat(BasicChat):
             logger.exception(f'Streaming run AI failure: {e}')
             error_msg = repr(e)
             try:
-                thought_process = {} if context.get('is_external_portal') else tool_executor.thought_process.details
+                thought_process = tool_executor.thought_process.details
                 yield SSE.results('There is an issue with the AI server or web server (LLM or internal server error), please try again later', [], thought_process)
             except:
                 yield SSE.error(error_msg)

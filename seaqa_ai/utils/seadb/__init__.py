@@ -1,8 +1,6 @@
 from ._seadb_query_service import (
     SeaDBQueryService,
     ThreadMessagesQuery,
-    ticket_comments_query,
-    portal_issue_comments_query,
     github_issue_comments_query,
     discourse_replies_query,
     email_messages_query,
@@ -75,8 +73,6 @@ class SeaDBService:
 __all__ = [
     'SeaDBService',
     'ThreadMessagesQuery',
-    'ticket_comments_query',
-    'portal_issue_comments_query',
     'github_issue_comments_query',
     'discourse_replies_query',
     'email_messages_query',

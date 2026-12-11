@@ -2,10 +2,9 @@ from seaqa_ai.config import SEARCH_TOOL_CONTENT_MAX_SIZE, SEARCH_TOOL_ISSUES_MAX
 from seaqa_ai.seadb_models import SchemaTables
 from seaqa_ai.seadb_models.utils import get_connection_table_name
 from seaqa_ai.utils import html_to_text
-from seaqa_ai.utils.constants import ConnectionType, ExtraSourceType
+from seaqa_ai.utils.constants import ConnectionType
 from seaqa_ai.utils.seadb import (
     ContentBudget, ContentPriority, fit_thread_content_to_budget,
-    ticket_comments_query, portal_issue_comments_query,
     github_issue_comments_query, discourse_replies_query, email_messages_query,
     linear_issue_comments_query, jira_issue_comments_query, discord_thread_messages_query,
 )
@@ -23,59 +22,39 @@ class RecordRetriever:
     """Batch-load records and their bounded content."""
 
     _SELECT_FIELDS = {
-        ExtraSourceType.TICKET.value: (
-            '_pk', 'title', 'state', 'substate', 'type', 'tags', 'assignees',
-            'participants', 'linked_connection_records', 'priority', 'creator',
-            'comment_count', 'created_time', 'modified_time', 'closed_time',
-            'due_date', 'last_agent_processed_at',
-        ),
-        ExtraSourceType.PORTAL_ISSUE.value: (
-            '_pk', 'title', 'state', 'substate', 'type', 'tags', 'priority',
-            'creator', 'comment_count', 'linked_ticket', 'created_time',
-            'modified_time', 'closed_time',
-        ),
-        ExtraSourceType.KNOWLEDGE_BASE.value: (
-            '_pk', 'title', 'tags', 'creator', 'created_time', 'last_modifier',
-            'modified_time',
-        ),
         ConnectionType.SITE.value: ('_pk', 'url', 'title', 'modified_time'),
         ConnectionType.SEAFILE.value: ('_pk', 'file_id', 'path', 'title', 'modified_time'),
         ConnectionType.GITHUB_ISSUE.value: (
             '_pk', 'issue_id', 'issue_number', 'title', 'state', 'state_reason',
             'labels', 'issue_type', 'author', 'assignees', 'url', 'created_time',
-            'modified_time', 'closed_time', 'comment_count', 'linked_ticket',
+            'modified_time', 'closed_time', 'comment_count',
         ),
         ConnectionType.DISCOURSE_FORUM.value: (
             '_pk', 'topic_id', 'title', 'slug', 'views', 'category_id', 'created_time',
-            'modified_time', 'resolved', 'linked_ticket',
+            'modified_time', 'resolved',
         ),
         ConnectionType.EMAIL.value: (
-            '_pk', 'title', 'modified_time', 'unread', 'tags', 'linked_ticket',
+            '_pk', 'title', 'modified_time', 'unread', 'tags',
         ),
         ConnectionType.GENERAL_TASK.value: (
             '_pk', 'source_task_id', 'url', 'title', 'status', 'size', 'priority',
             'assignees', 'participants', 'version', 'others', 'due_date',
-            'modified_time', 'created_time', 'linked_ticket',
+            'modified_time', 'created_time',
         ),
         ConnectionType.LINEAR.value: (
             '_pk', 'issue_id', 'identifier', 'title', 'state', 'state_type', 'labels', 'author',
             'assignees', 'priority', 'due_date', 'created_time', 'modified_time',
-            'closed_time', 'linked_ticket',
+            'closed_time',
         ),
         ConnectionType.JIRA_ISSUE.value: (
             '_pk', 'issue_id', 'issue_key', 'title', 'status', 'status_category', 'priority', 'author',
             'assignees', 'issue_type', 'due_date', 'created_time', 'modified_time',
-            'linked_ticket',
         ),
         ConnectionType.DISCORD.value: (
-            '_pk', 'thread_id', 'title', 'created_time', 'modified_time', 'linked_ticket',
+            '_pk', 'thread_id', 'title', 'created_time', 'modified_time',
         ),
     }
     _SUPPORTED_SOURCE_TYPES = frozenset(_SELECT_FIELDS)
-    _CONNECTION_REQUIRED_SOURCE_TYPES = frozenset(
-        source_type for source_type in _SUPPORTED_SOURCE_TYPES
-        if not ExtraSourceType.is_valid(source_type)
-    )
 
     def __init__(self, app, project_uuid, context=None):
         self.app = app
@@ -105,17 +84,7 @@ class RecordRetriever:
         for (source_type, connection_id), source_targets in targets_by_source.items():
             loaded_records = self._load_primary_records(source_type, connection_id, source_targets)
             self._load_content(source_type, connection_id, loaded_records)
-            if source_type in {
-                ExtraSourceType.TICKET.value,
-                ExtraSourceType.PORTAL_ISSUE.value,
-            }:
-                loaded_records = {
-                    record_id: self._format_ticket_users(
-                        record, getattr(self.app, 'username_resolver', None),
-                    )
-                    for record_id, record in loaded_records.items()
-                }
-            elif source_type == ConnectionType.GITHUB_ISSUE.value:
+            if source_type == ConnectionType.GITHUB_ISSUE.value:
                 self._add_github_available_labels(connection_id, loaded_records)
 
             for record_id, record in loaded_records.items():
@@ -144,15 +113,9 @@ class RecordRetriever:
                 f'Available source types: {available_source_types}'
             )
         record_id = self._parse_id(target.get('record_id'), 'record_id')
-        if source_type in self._CONNECTION_REQUIRED_SOURCE_TYPES:
-            connection_id = self._parse_id(target.get('connection_id'), 'connection_id')
-            self._validate_connection(source_type, connection_id)
-        else:
-            connection_id = target.get('connection_id')
+        connection_id = self._parse_id(target.get('connection_id'), 'connection_id')
+        self._validate_connection(source_type, connection_id)
         validate_record_identity(source_type, connection_id, record_id)
-        allowed_sources = self.context.get('extra_sources')
-        if ExtraSourceType.is_valid(source_type) and allowed_sources is not None and source_type not in allowed_sources:
-            raise ValueError(f'Source {source_type!r} is not allowed in this context')
         return {
             'source_type': source_type,
             'connection_id': connection_id,
@@ -160,47 +123,8 @@ class RecordRetriever:
         }
 
     def related_records(self, record):
-        """Expose explicit, authorized relationship identities without reading them."""
-        candidates = []
-        ticket_id = record.get('linked_ticket')
-        if ticket_id is not None and not isinstance(ticket_id, bool):
-            candidates.append({
-                'source_type': ExtraSourceType.TICKET.value,
-                'connection_id': None, 'record_id': ticket_id,
-            })
-        connections = {
-            connection['id']: connection['type']
-            for connection in (
-                self.context.get('document_connections', [])
-                + self.context.get('issue_connections', [])
-                + self.context.get('task_connections', [])
-            )
-            if isinstance(connection, dict) and 'id' in connection and 'type' in connection
-        }
-        for linked_record in record.get('linked_connection_records') or []:
-            if not isinstance(linked_record, str):
-                continue
-            try:
-                connection_id, record_id = map(int, linked_record.split('_', 1))
-            except (TypeError, ValueError):
-                continue
-            if connection_id in connections:
-                candidates.append({
-                    'source_type': connections[connection_id],
-                    'connection_id': connection_id, 'record_id': record_id,
-                })
-        results = []
-        seen = set()
-        for candidate in candidates:
-            try:
-                identity = self._normalize_target(candidate)
-            except ValueError:
-                continue
-            key = record_key(**identity)
-            if key not in seen:
-                seen.add(key)
-                results.append(identity)
-        return results
+        """Return no related records; connector relationships are legacy metadata."""
+        return []
 
     def _load_primary_records(self, source_type, connection_id, targets):
         record_ids = [target['record_id'] for target in targets]
@@ -215,9 +139,6 @@ class RecordRetriever:
     def _load_content(self, source_type, connection_id, records_by_id):
         method = getattr(self, f'_load_{source_type}_content')
         method(connection_id, records_by_id)
-
-    def _load_knowledge_base_content(self, _, records_by_id):
-        self._load_plain_content(SchemaTables.KNOWLEDGE_BASE.table_name(), records_by_id)
 
     def _load_seafile_content(self, connection_id, records_by_id):
         self._load_plain_content(SchemaTables.SEAFILE.table_name(connection_id), records_by_id)
@@ -237,68 +158,6 @@ class RecordRetriever:
 
     def _load_site_content(self, connection_id, records_by_id):
         self._load_plain_content(SchemaTables.WEB_CRAWL.table_name(connection_id), records_by_id)
-
-    def _load_ticket_content(self, _, records_by_id):
-        bodies_by_ticket_id = self._contents_by_id(SchemaTables.TICKETS.table_name(), records_by_id)
-        content_by_ticket_id = self.app.seadb_service.get_thread_content(
-            self.project_uuid,
-            records_by_id.keys(),
-            query=ticket_comments_query(SchemaTables.TICKET_COMMENTS.table_name(), SEARCH_TOOL_ISSUES_MAX_COMMENTS),
-            bodies_by_thread_id=bodies_by_ticket_id,
-            budget=RECORD_CONTENT_BUDGET,
-        )
-        resolver = getattr(self.app, 'username_resolver', None)
-        for record_id, record in records_by_id.items():
-            ticket_content = content_by_ticket_id[record_id]
-            history_comments = [
-                self._format_ticket_comment(message, resolver)
-                for message in ticket_content.history_messages
-            ]
-            if ticket_content.has_omitted_messages:
-                history_comments.append({'creator': None, 'content': MESSAGES_OMITTED_NOTICE})
-            record['content'] = {
-                'latest_comment': self._format_ticket_comment(ticket_content.latest_message, resolver),
-                'content': ticket_content.body,
-                'history_comments': history_comments,
-            }
-
-    def _load_portal_issue_content(self, _, records_by_id):
-        bodies_by_issue_id = self._contents_by_id(
-            SchemaTables.PORTAL_ISSUES.table_name(), records_by_id,
-        )
-        content_by_issue_id = self.app.seadb_service.get_thread_content(
-            self.project_uuid,
-            records_by_id.keys(),
-            query=portal_issue_comments_query(
-                SchemaTables.PORTAL_ISSUE_COMMENTS.table_name(),
-                SEARCH_TOOL_ISSUES_MAX_COMMENTS,
-            ),
-            bodies_by_thread_id=bodies_by_issue_id,
-            budget=RECORD_CONTENT_BUDGET,
-        )
-        resolver = getattr(self.app, 'username_resolver', None)
-        for record_id, record in records_by_id.items():
-            issue_content = content_by_issue_id[record_id]
-            history_comments = [
-                self._format_portal_issue_comment(message, resolver)
-                for message in issue_content.history_messages
-            ]
-            if issue_content.has_omitted_messages:
-                history_comments.append({
-                    '_pk': None,
-                    'creator': None,
-                    'created_time': None,
-                    'modified_time': None,
-                    'via_agent': None,
-                    'content': MESSAGES_OMITTED_NOTICE,
-                })
-            record['content'] = {
-                'latest_comment': self._format_portal_issue_comment(
-                    issue_content.latest_message, resolver,
-                ),
-                'content': issue_content.body,
-                'history_comments': history_comments,
-            }
 
     def _load_github_issue_content(self, connection_id, records_by_id):
         contents_by_id = self._contents_by_id(
@@ -536,21 +395,6 @@ class RecordRetriever:
             formatted['content'] = message.get('content') or ''
         return formatted
 
-    def _format_ticket_comment(self, message, resolver):
-        formatted = self._format_message(message, ('creator', 'content'))
-        if formatted is not None:
-            formatted['creator'] = self._resolve_ticket_user(formatted['creator'], resolver)
-        return formatted
-
-    def _format_portal_issue_comment(self, message, resolver):
-        formatted = self._format_message(
-            message,
-            ('_pk', 'creator', 'created_time', 'modified_time', 'via_agent', 'content'),
-        )
-        if formatted is not None:
-            formatted['creator'] = self._resolve_ticket_user(formatted['creator'], resolver)
-        return formatted
-
     def _add_github_available_labels(self, connection_id, records_by_id):
         labels_by_connection = self.context.setdefault('_github_available_labels', {})
         if connection_id in labels_by_connection:
@@ -616,21 +460,3 @@ class RecordRetriever:
     @staticmethod
     def _truncate(content):
         return (content or '')[:SEARCH_TOOL_CONTENT_MAX_SIZE]
-
-    @staticmethod
-    def _resolve_ticket_user(value, username_resolver):
-        if username_resolver is None:
-            return value
-        return username_resolver._convert_username_like_value(value)
-
-    @classmethod
-    def _format_ticket_users(cls, record, username_resolver):
-        if username_resolver is None:
-            return record
-        formatted_record = dict(record)
-        for field in ('creator', 'assignees', 'participants'):
-            if field in formatted_record:
-                formatted_record[field] = cls._resolve_ticket_user(
-                    formatted_record[field], username_resolver,
-                )
-        return formatted_record

@@ -20,12 +20,11 @@ class SeaQAIndexerAPI:
         token = jwt.encode(payload, self.secret_key, algorithm='HS256')
         return {"Authorization": "Token %s" % token}
 
-    def keyword_search(self, query, project_uuid, connection_ids=None, extra_sources=[], count=25):
+    def keyword_search(self, query, project_uuid, connection_ids=None, count=25):
         params = {
             'query': query,
             'project_uuid': project_uuid,
             'connection_ids': connection_ids,
-            'extra_sources': extra_sources,
             'count': count,
         }
         payload = {'exp': int(time.time()) + 300, }
@@ -39,12 +38,11 @@ class SeaQAIndexerAPI:
         results = resp_json.get('results', [])
         return results
     
-    def vector_search(self, query_vector, project_uuid, connection_ids=None, extra_sources=[], count=25):
+    def vector_search(self, query_vector, project_uuid, connection_ids=None, count=25):
         params = {
             'query_vector': query_vector,
             'project_uuid': project_uuid,
             'connection_ids': connection_ids,
-            'extra_sources': extra_sources,
             'count': count,
         }
         payload = {'exp': int(time.time()) + 300, }

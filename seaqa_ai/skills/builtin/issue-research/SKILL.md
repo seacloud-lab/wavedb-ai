@@ -11,8 +11,8 @@ Workflow:
 1. Clarify the concrete issue being researched from the user's request.
 2. Form 2-5 focused research questions before searching. Keep them specific to the issue, product behavior, likely causes, known fixes, and prior related cases.
 3. Search documentation first with `documents_search` for product documentation, manuals, known guidance, configuration notes, troubleshooting pages, or technical references.
-4. Search issue history with `issues_search` when documentation is insufficient, when the user asks about known/past cases, or when ticket/GitHub/Discourse/email history could provide evidence.
-5. Select useful candidates from search summaries, then use `get_records` for the details needed by the research questions. Order targets from most important to least important. If a successful read leaves a concrete gap, selectively read explicit `related_records` in the next step; do not automatically traverse all links. Searches and reads share the existing tool-call budget, and reads share the request's record budget.
+4. Search connector issue history with `issues_search` when documentation is insufficient, when the user asks about known/past cases, or when GitHub/Discourse/email history could provide evidence.
+5. Select useful candidates from search summaries, then use `get_records` for the details needed by the research questions. Order targets from most important to least important. Searches and reads share the existing tool-call budget, and reads share the request's record budget.
 6. Synthesize the findings before writing:
    - facts directly supported by sources
    - likely causes inferred from the evidence

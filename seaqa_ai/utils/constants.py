@@ -4,11 +4,6 @@ from enum import Enum
 MODEL_USAGE_STATISTIC_CHANNEL_NAME = 'log_ai_model_usage'
 
 
-DEFAULT_AGENT_AUTO_CONFIRM = {
-    'suggest_notify_assignee': True,
-    'suggest_create_ticket': False,
-}
-
 DEFAULT_AGENT_SETTINGS = {
     'enabled': True,
     'model': 'gemini-3-flash',
@@ -17,8 +12,7 @@ DEFAULT_AGENT_SETTINGS = {
         'Bug': 'Bug',
         'Feature': 'Feature',
     },
-    'ticket_rules': '',
-    'auto_confirm': DEFAULT_AGENT_AUTO_CONFIRM,
+    'auto_confirm': {},
 }
 
 
@@ -93,45 +87,12 @@ class ConnectionType(Enum):
             for item in cls if item.value in SOURCES_TYPE.TASKS.value
         ]
 
-class ExtraSourceType(Enum):
-    KNOWLEDGE_BASE = 'knowledge_base'
-    TICKET = 'ticket'
-    PORTAL_ISSUE = 'portal_issue'
-
-    @classmethod
-    def is_valid(cls, value):
-        return value in {item.value for item in cls}
-
-    @classmethod
-    def get_document_extra_source_types(cls):
-        return [
-            item.value
-            for item in cls if item.value in SOURCES_TYPE.DOCUMENTS.value
-        ]
-    
-    @classmethod
-    def get_issue_extra_source_types(cls):
-        return [
-            item.value
-            for item in cls if item.value in SOURCES_TYPE.ISSUES.value
-        ]
-
-    @classmethod
-    def get_task_extra_source_types(cls):
-        return [
-            item.value
-            for item in cls if item.value in SOURCES_TYPE.TASKS.value
-        ]
-
 class SOURCES_TYPE(Enum):
     DOCUMENTS = (
-        ExtraSourceType.KNOWLEDGE_BASE.value,
         ConnectionType.SITE.value,
         ConnectionType.SEAFILE.value
     )
     ISSUES = (
-        ExtraSourceType.TICKET.value,
-        ExtraSourceType.PORTAL_ISSUE.value,
         ConnectionType.GITHUB_ISSUE.value,
         ConnectionType.DISCOURSE_FORUM.value,
         ConnectionType.DISCORD.value,
@@ -146,7 +107,7 @@ class SOURCES_TYPE(Enum):
 
 class ATTACHMENTS_PROMPTS(Enum):
     DOCUMENTS = 'Here are some documents in Json format with title, URL or path, and content. \n\n'
-    ISSUES = 'Here are some tickets, issues or email in Json format with title, content and comments. \n\n'
+    ISSUES = 'Here are some issue records or email in Json format with title, content and comments. \n\n'
     TASK = 'Here are some tasks in Json format with title and content. \n\n'
     PAGE_CONTENT = 'Here are some pages in Json format with url, title, content and others info. \n\n'
 
@@ -170,7 +131,6 @@ class AIScenario(Enum):
     SUMMARY = 'summary'
     AGENT = 'agent'
     CHAT = 'chat'
-    PORTAL_CHAT = 'portal-chat'
     SEARCH = 'search'
     RECORD_GENERATION = 'record-generation'
     UNKNOWN = 'unknown'
@@ -185,8 +145,6 @@ class LLMCallPurpose(Enum):
     AGENT_STEP = 'agent_step'
     VALIDATE_CHAT_INPUT = 'validate_chat_input'
     GENERATE_CHAT_TITLE = 'generate_chat_title'
-    GENERATE_TICKET = 'generate_ticket'
-    GENERATE_KB_RECORD = 'generate_kb_record'
     GENERATE_SUMMARY = 'generate_summary'
     RERANK = 'rerank'
     SEARCH_QUERY_EMBEDDING = 'search_query_embedding'

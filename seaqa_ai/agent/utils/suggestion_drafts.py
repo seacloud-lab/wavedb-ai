@@ -67,12 +67,8 @@ def normalize_draft(row):
         raise ValueError('Only pending and failed suggestions may be edited')
     return draft
 
-TICKET_EXCLUSIVE_TOOLS = {'suggest_create_ticket', 'suggest_link_existing_ticket'}
-
 def _is_mutually_exclusive(tool_a, tool_b):
-    if 'suggest_move_to_spam' in (tool_a, tool_b):
-        return True
-    return tool_a in TICKET_EXCLUSIVE_TOOLS and tool_b in TICKET_EXCLUSIVE_TOOLS
+    return 'suggest_move_to_spam' in (tool_a, tool_b)
 
 class SuggestionDraftStore:
     """Track preserved, modified, added, and removed suggestions across regeneration turns.
@@ -96,7 +92,7 @@ class SuggestionDraftStore:
         if not isinstance(originals, list) or not isinstance(previous, list) or not isinstance(removed, list):
             raise ValueError('Suggestion snapshots must be arrays')
 
-        # Map event creation tools (e.g. suggest_reply_external_targets) to persisted tool names (suggest_reply).
+        # Map event-specific tool names to persisted action names.
         self._allowed_tools = persisted_tool_names(allowed_tools)
 
         # 1. Index authoritative editable rows from SeaDB as action:<pk>.
@@ -191,7 +187,7 @@ class SuggestionDraftStore:
         """Validate client-supplied drafts and removals from earlier turns once records are loaded.
 
         Called by ``AgentReACT`` after record observations are injected into ``context``,
-        because checking ``related_ticket`` or ``suggested_labels`` requires loaded records.
+        because checking ``suggested_labels`` requires loaded records.
         """
         for suggestion_id in self._removed_ids:
             self._ensure_allowed(self._originals[suggestion_id])
@@ -218,7 +214,7 @@ class SuggestionDraftStore:
     def add_result(self, tool_name, result, targets):
         """Append new ``draft:<uuid>`` entries produced by a ``suggest_*`` creation tool.
 
-        All targets from a multi-target tool call (such as ``suggest_reply_external_targets``)
+        All targets from a multi-target tool call
         are validated together before mutating ``self._drafts`` so a failed check leaves state clean.
         """
         drafts = []

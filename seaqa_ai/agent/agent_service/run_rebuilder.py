@@ -16,7 +16,6 @@ from seaqa_ai.db.models import ProjectConnection
 from seaqa_ai.utils import parse_datetime, parse_json, uuid_str_to_32_chars
 from seaqa_ai.utils.constants import ConnectionType
 from seaqa_ai.utils.llm_api import get_responses_client_by_model_id
-from seaqa_ai.agent.agent_service.constants import LINKED_TICKET_TRACE_EVENT_TYPES
 
 
 logger = logging.getLogger(__name__)
@@ -57,7 +56,6 @@ def regenerate_agent_suggestions(
         task, context, trigger_record,
     )
     context.update(trace_context)
-    _ensure_linked_ticket_from_owner(app, task, run, context)
     context['run_id'] = run.get('_pk') or run.get('id')
     regeneration_tools = AgentPhaseSpec.get_skill_metadata(
         task.trigger_event.event_type, 'regeneration',
@@ -134,13 +132,11 @@ def restore_phase_outputs(promoter, phase_actions) -> dict:
     prelude_output = completed.get('prelude')
     if prelude_output is not None:
         trigger_identity = _RecordInputFormatter.trigger_record_identity(promoter.task)
-        linked_ticket_identity = promoter.context.get('linked_ticket_identity')
         selected_records = prelude_output.get('event_related_records', [])
         _reload_selected_records(promoter, selected_records)
         prelude_output['event_related_records'] = (
             _RecordInputFormatter.build_event_related_records(
                 trigger_identity,
-                linked_ticket_identity,
                 selected_records,
                 promoter.context,
             )
@@ -229,44 +225,6 @@ def _parse_source_id(source_id):
         connection_id, record_id = source_id.split('_', 1)
         return int(connection_id), int(record_id)
     return None, int(source_id)
-
-
-def _ensure_linked_ticket_from_owner(app, task, run, context):
-    if task.trigger_event.event_type not in LINKED_TICKET_TRACE_EVENT_TYPES:
-        return
-    if context.get('linked_ticket_identity'):
-        return
-    if run.get('owner_source_type') != 'ticket':
-        return
-    try:
-        ticket_id = int(run.get('owner_source_id'))
-    except (TypeError, ValueError):
-        return
-    try:
-        linked_ticket_record = read_record(
-            source_type='ticket',
-            connection_id=None,
-            record_id=ticket_id,
-            project_uuid=task.project_uuid,
-            app=app,
-            context=context,
-        )
-    except Exception:
-        logger.warning(
-            'Failed to load owner ticket %s while rebuilding run context.',
-            ticket_id,
-            exc_info=True,
-        )
-        return
-    context['linked_ticket_record'] = linked_ticket_record
-    context['linked_ticket_identity'] = {
-        'source_type': 'ticket',
-        'connection_id': None,
-        'record_id': int(linked_ticket_record.get('_pk') or ticket_id),
-    }
-    context['source_type'] = 'ticket'
-    context['source_id'] = ticket_id
-    context['source_title'] = linked_ticket_record.get('title', '') or run.get('owner_source_title', '')
 
 
 def _build_agent_project_context(app, project):

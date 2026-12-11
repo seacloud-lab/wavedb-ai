@@ -9,7 +9,6 @@ import urllib.parse
 import uuid
 from datetime import datetime, timezone
 from seaqa_ai.config import TIME_ZONE
-from seaqa_ai.utils.constants import ExtraSourceType
 
 time_zone = pytz.timezone(TIME_ZONE)
 logger = logging.getLogger(__name__)
@@ -322,7 +321,7 @@ def get_answer_and_sources(reference_pool, content):
     return content, sources
 
 def normalize_usernames(usernames_raw):
-    """Normalize ticket assignees to a list of user IDs/emails."""
+    """Normalize a user/email field to a list of strings."""
     if not usernames_raw:
         return []
     if isinstance(usernames_raw, list):
@@ -352,8 +351,6 @@ def normalize_usernames(usernames_raw):
     return [value]
 
 def gen_record_hash(source_type, connection_id, record_id):
-    if ExtraSourceType.is_valid(source_type):
-        return f'{source_type}-{source_type}-{record_id}'
     return f'{source_type}-{connection_id}-{record_id}'
 
 def remove_sources_content_and_snippets(sources):

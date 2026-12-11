@@ -9,12 +9,11 @@ from seaqa_ai.services.ai_services.prompts import AI_UTILS_PROMPTS_MAP, UserCont
 from seaqa_ai.services.ai_services.schemas import SCHEMAS_MAP
 from seaqa_ai.utils import convert_to_json_code_block, uuid_str_to_32_chars
 from seaqa_ai.utils import gen_completion_format
-from seaqa_ai.utils.constants import ExtraSourceType, MODEL_REASONING_TIER, LANGUAGE, LLMCallPurpose
+from seaqa_ai.utils.constants import MODEL_REASONING_TIER, LANGUAGE, LLMCallPurpose
 from seaqa_ai.utils.llm_api import BasicLLMAPI, get_completion_client_by_model_tier
 from seaqa_ai.utils.seaqa_db import SeaqaDB
 from seaqa_ai.services.ai_services.utils.search import search_records_to_map, get_title_and_ai_summary_of_search_results, get_search_result_metadata
 from seaqa_ai.services.chat_service.utils.callbacker import ChatCallBacker
-from seaqa_ai.seadb_models.models import SchemaTables
 from seaqa_ai.skills.registry import SkillRegistry
 
 logger = logging.getLogger(__name__)
@@ -42,10 +41,7 @@ class AIServices:
 
     def validate_chat_input(self, query, attachments, context):
         context = context or {}
-        is_external_portal = context.get('is_external_portal', False)
-        available_tools = SkillRegistry.available_tool_names({
-            'is_external_portal': is_external_portal,
-        })
+        available_tools = SkillRegistry.available_tool_names()
         messages = [
             {
                 'role': 'system',
@@ -57,8 +53,6 @@ class AIServices:
                     query,
                     attachments=attachments,
                     project_prompt=context.get('project_prompt', ''),
-                    portal_chat_prompt=context.get('portal_chat_prompt', ''),
-                    is_external_portal=is_external_portal,
                     available_tools=available_tools,
                 ),
             },
@@ -106,227 +100,6 @@ class AIServices:
             'valid': valid,
             'reason': reason,
         }
-
-    @staticmethod
-    def _empty_generated_ticket():
-        return {
-            'title': '',
-            'description': '',
-            'type': '',
-            'priority': 0,
-            'tags': [],
-        }
-
-    def get_ticket_field_context(self, project_uuid):
-        field_context = {'type_options': [], 'tags': []}
-        if not project_uuid:
-            return field_context
-
-        try:
-            metadata = self.app.seadb_service.get_base_metadata(project_uuid) or {}
-            table_name = SchemaTables.TICKETS.table_name()
-            table_meta = next(
-                (
-                    table for table in metadata.get('tables', [])
-                    if table.get('name') == table_name
-                ),
-                None,
-            )
-            type_column_name = SchemaTables.TICKETS.column.type.name
-            type_column = next(
-                (
-                    column for column in (table_meta or {}).get('columns', [])
-                    if column.get('name') == type_column_name
-                ),
-                None,
-            )
-            type_options = []
-            seen_type_names = set()
-            for option in ((type_column or {}).get('data') or {}).get('options') or []:
-                name = str(option.get('name') or '').strip()
-                option_id = str(option.get('id') or '').strip()
-                name_key = name.casefold()
-                if not name or not option_id or name_key in seen_type_names:
-                    continue
-                seen_type_names.add(name_key)
-                type_options.append({'id': option_id, 'name': name})
-            field_context['type_options'] = type_options
-        except Exception as e:
-            logger.warning('Failed to load ticket type options. error: %s', e)
-
-        try:
-            tag_table = SchemaTables.TAG.table_name()
-            name_column = SchemaTables.TAG.column.name.name
-            description_column = SchemaTables.TAG.column.description.name
-            sql = (
-                f"SELECT `_pk`, `{name_column}`, `{description_column}` "
-                f"FROM `{tag_table}` LIMIT 0, 500"
-            )
-            rows = (
-                self.app.seadb_service.query_rows(project_uuid, sql, convert_keys=True) or {}
-            ).get('results') or []
-            tags = []
-            seen_tag_names = set()
-            for row in rows:
-                if not isinstance(row, dict):
-                    continue
-                name = str(row.get(name_column) or '').strip()
-                name_key = name.casefold()
-                try:
-                    tag_id = int(row.get('_pk'))
-                except (TypeError, ValueError):
-                    continue
-                if not name or name_key in seen_tag_names:
-                    continue
-                seen_tag_names.add(name_key)
-                tags.append({
-                    'id': tag_id,
-                    'name': name,
-                    'description': str(row.get(description_column) or '').strip(),
-                })
-            field_context['tags'] = tags
-        except Exception as e:
-            logger.warning('Failed to load ticket tags. error: %s', e)
-
-        return field_context
-
-    @staticmethod
-    def _normalize_generated_ticket(result, field_context):
-        result = result if isinstance(result, dict) else {}
-        field_context = field_context or {}
-        type_name = str(result.get('type') or '').strip().casefold()
-        type_id = ''
-        if type_name:
-            for option in field_context.get('type_options') or []:
-                if str(option.get('name') or '').strip().casefold() == type_name:
-                    type_id = str(option.get('id') or '').strip()
-                    break
-
-        tags_by_name = {}
-        for tag in field_context.get('tags') or []:
-            name_key = str(tag.get('name') or '').strip().casefold()
-            if name_key and name_key not in tags_by_name:
-                tags_by_name[name_key] = tag.get('id')
-        tag_ids = []
-        seen_tag_ids = set()
-        raw_tags = result.get('tags') if isinstance(result.get('tags'), list) else []
-        for raw_tag in raw_tags:
-            tag_id = tags_by_name.get(str(raw_tag or '').strip().casefold())
-            if not isinstance(tag_id, int) or isinstance(tag_id, bool) or tag_id in seen_tag_ids:
-                continue
-            seen_tag_ids.add(tag_id)
-            tag_ids.append(tag_id)
-
-        raw_priority = result.get('priority')
-        try:
-            if isinstance(raw_priority, bool):
-                raise ValueError
-            priority = int(raw_priority)
-        except (TypeError, ValueError):
-            priority = 0
-        priority = min(4, max(0, priority))
-
-        return {
-            'title': str(result.get('title') or '').strip(),
-            'description': str(result.get('description') or '').strip(),
-            'type': type_id,
-            'priority': priority,
-            'tags': tag_ids,
-        }
-
-    def gen_ticket_from_record(self, record_detail, context):
-        """
-        Generate a ticket draft from the input record.
-        type is a tickets type option id and tags are tag row ids.
-        """
-        try:
-            context = context or {}
-            project_uuid = context.get('project_uuid')
-            target_lang = self._get_project_target_language(project_uuid)
-            field_context = self.get_ticket_field_context(project_uuid)
-            lang_instruction = (
-                f"Output language requirement: You must write the generated ticket in {target_lang}."
-            )
-            messages = [
-                {
-                    "role": "system",
-                    "content": f"{AI_UTILS_PROMPTS_MAP['generate_ticket']}\n\n{lang_instruction}"
-                },
-                {
-                    "role": "user",
-                    "content": UserContentPrompts.generate_ticket(
-                        record_detail, target_lang, field_context
-                    )
-                }
-            ]
-
-            llm_client = get_completion_client_by_model_tier(self.app.data_logger, AI_UTILS_TIER.get('generate_ticket', MODEL_REASONING_TIER.LOW.value))
-
-            response = llm_client.completion(
-                purpose=LLMCallPurpose.GENERATE_TICKET,
-                messages=messages,
-                context=context,
-                response_format=gen_completion_format(SCHEMAS_MAP['generate_ticket'])
-            ).choices[0].message.content
-
-            try:
-                result = json_repair.loads(response, strict=True)
-            except Exception as e:
-                logger.exception(f'Failure to parse ticket result: {e}')
-                return self._empty_generated_ticket()
-
-            return self._normalize_generated_ticket(result, field_context)
-
-        except Exception as e:
-            logger.error(f"Error generating ticket: {str(e)}")
-            return self._empty_generated_ticket()
-
-    def gen_kb_record_from_ticket(self, ticket_title, ticket_content, ticket_comments, context):
-        """
-        Generate a knowledge base record (kb_title, kb_content) from a ticket.
-        """
-        try:
-            context = context or {}
-            target_lang = self._get_project_target_language(context.get('project_uuid'))
-            lang_instruction = (
-                f"Output language requirement: You must write the generated knowledge base record in {target_lang}."
-            )
-            messages = [
-                {
-                    'role': 'system',
-                    'content': f"{AI_UTILS_PROMPTS_MAP['generate_kb_record_from_ticket']}\n\n{lang_instruction}"
-                },
-                {
-                    'role': 'user',
-                    'content': UserContentPrompts.generate_kb_record_from_ticket(ticket_title, ticket_content, ticket_comments, target_lang)
-                }
-            ]
-
-            llm_client = get_completion_client_by_model_tier(
-                self.app.data_logger,
-                AI_UTILS_TIER.get('generate_kb_record_from_ticket', MODEL_REASONING_TIER.LOW.value)
-            )
-
-            response = llm_client.completion(
-                purpose=LLMCallPurpose.GENERATE_KB_RECORD,
-                messages=messages,
-                context=context,
-                response_format=gen_completion_format(SCHEMAS_MAP['generate_kb_record_from_ticket'])
-            ).choices[0].message.content
-
-            try:
-                result = json_repair.loads(response, strict=True)
-            except Exception as e:
-                logger.exception(f'Failure to parse kb record result: {e}')
-                return '', ''
-
-            kb_title = result.get('kb_title', '')
-            kb_content = result.get('kb_content', '')
-            return kb_title, kb_content
-
-        except Exception as e:
-            logger.error(f"Error generating knowledge base record: {str(e)}")
-            return '', ''
 
     def generate_chat_title(self, query, ai_reply, context):
         try:
@@ -427,10 +200,7 @@ Summary: {query_record.get('ai_summary', 'N/A')}"""
                     record_id = int(record_id)
                 except:
                     pass
-                if ExtraSourceType.is_valid(candidate.get('type')):
-                    connection_id = candidate.get('type')
-                else:
-                    connection_id = candidate.get('connection_id', 'unknown')
+                connection_id = candidate.get('connection_id', 'unknown')
                 try:
                     connection_id = int(connection_id)
                 except:
@@ -589,7 +359,7 @@ Summary: {query_record.get('ai_summary', 'N/A')}"""
 
         return search_result_after_ranked, rerank_token_usage
     
-    def search(self, query, connections, extra_sources, context, limit=100, call_back=None, tool_name=None):
+    def search(self, query, connections, context, limit=100, call_back=None, tool_name=None):
         if limit <= 0:
             return [], ''
 
@@ -603,18 +373,12 @@ Summary: {query_record.get('ai_summary', 'N/A')}"""
 
         connection_ids = ','.join([str(connection_id) for connection_id in connection_ids])
 
-        connection_id_type_map.update({
-            ExtraSourceType.KNOWLEDGE_BASE.value: ExtraSourceType.KNOWLEDGE_BASE.value,
-            ExtraSourceType.TICKET.value: ExtraSourceType.TICKET.value,
-            ExtraSourceType.PORTAL_ISSUE.value: ExtraSourceType.PORTAL_ISSUE.value,
-        })
-
         skip_search_record_hashes = context.get('skip_search_record_hashes', [])
 
         # keywords search data
         time_begin = time.time()
         project_uuid = context['project_uuid']
-        records = self.app.seaqa_indexer_api.keyword_search(query, project_uuid, connection_ids, extra_sources)
+        records = self.app.seaqa_indexer_api.keyword_search(query, project_uuid, connection_ids)
         search_results = search_records_to_map(records, {}, skip_search_record_hashes)
         time_end = time.time()
         if isinstance(call_back, ChatCallBacker):
@@ -626,7 +390,7 @@ Summary: {query_record.get('ai_summary', 'N/A')}"""
             query, context,
             purpose=LLMCallPurpose.SEARCH_QUERY_EMBEDDING, log_fields={'tool': tool_name},
         )
-        records = self.app.seaqa_indexer_api.vector_search(query_vector, project_uuid, connection_ids, extra_sources)
+        records = self.app.seaqa_indexer_api.vector_search(query_vector, project_uuid, connection_ids)
         search_results = search_records_to_map(records, search_results, skip_search_record_hashes)
         time_end = time.time()
         if isinstance(call_back, ChatCallBacker):
